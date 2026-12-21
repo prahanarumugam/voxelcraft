@@ -35,6 +35,7 @@ export class UIController {
   private elTargetBadge!: HTMLElement;
   private elBreakWrap!: HTMLElement;
   private elBreakFill!: HTMLElement;
+  private elOxygenRow!: HTMLElement;
   private elLocTop!: HTMLElement;
   private elLocCoords!: HTMLElement;
   private elStatusSub!: HTMLElement;
@@ -124,6 +125,8 @@ export class UIController {
         <!-- Bottom-Center Hotbar -->
         <div class="hud-bottom">
           <div class="break-bar-wrap hidden" id="break-wrap"><div class="break-bar-fill" id="break-fill"></div></div>
+          <div class="oxygen-row hidden" id="oxygen-row"></div>
+          <div class="xp-wrap"><div class="xp-fill" style="width:46%"></div><span class="xp-level">7</span></div>
           <div class="hotbar" id="hotbar"></div>
         </div>
       </div>
@@ -184,6 +187,7 @@ export class UIController {
     this.elTargetBadge = this.root.querySelector('#hud-target')!;
     this.elBreakWrap = this.root.querySelector('#break-wrap')!;
     this.elBreakFill = this.root.querySelector('#break-fill')!;
+    this.elOxygenRow = this.root.querySelector('#oxygen-row')!;
     this.elLocTop = this.root.querySelector('#loc-top')!;
     this.elLocCoords = this.root.querySelector('#loc-coords')!;
     this.elStatusSub = this.root.querySelector('#status-sub')!;
@@ -743,6 +747,13 @@ export class UIController {
       this.elTargetBadge.textContent = snap.targetName;
     } else {
       this.elTargetBadge.classList.add('hidden');
+    }
+
+    if (snap.underwater) {
+      this.elOxygenRow.classList.remove('hidden');
+      this.elOxygenRow.innerHTML = Array.from({ length: 8 }, () => '<span class="oxygen-bubble"></span>').join('');
+    } else {
+      this.elOxygenRow.classList.add('hidden');
     }
 
     if (snap.breakProgress > 0.02) {

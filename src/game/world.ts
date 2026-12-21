@@ -236,10 +236,15 @@ export class VoxelWorld {
         if (biome === 'forest') {
           if (r > 0.962) {
             const treeKind = coordHash(wx, wz, this.seed + 99);
-            if (treeKind > 0.7) this.placeBirchTree(chunk, lx, h + 1, lz, wx, wz);
-            else this.placeOakTree(chunk, lx, h + 1, lz, wx, wz);
-          } else if (r < 0.09) {
-            chunk.set(lx, h + 1, lz, r < 0.07 ? BlockId.TallGrass : r < 0.082 ? BlockId.FlowerYellow : BlockId.FlowerRed);
+            if (treeKind > 0.72 && lx >= 3 && lx <= CHUNK_SIZE - 4 && lz >= 3 && lz <= CHUNK_SIZE - 4) {
+              this.placeMegaRedwoodTree(chunk, lx, h + 1, lz, wx, wz);
+            } else if (treeKind > 0.45) {
+              this.placeBirchTree(chunk, lx, h + 1, lz, wx, wz);
+            } else {
+              this.placeOakTree(chunk, lx, h + 1, lz, wx, wz);
+            }
+          } else if (r < 0.14) {
+            chunk.set(lx, h + 1, lz, r < 0.11 ? BlockId.TallGrass : r < 0.128 ? BlockId.FlowerYellow : BlockId.FlowerRed);
           }
         } else if (biome === 'plains') {
           if (r > 0.992) {
@@ -334,6 +339,42 @@ export class VoxelWorld {
           if (Math.abs(dx) === radius && Math.abs(dz) === radius && coordHash(wx + dx, wz + dz, this.seed) > 0.65) continue;
           if (chunk.get(lx, y + dy, lz) === BlockId.Air) {
             chunk.set(lx, y + dy, lz, BlockId.BirchLeaves);
+          }
+        }
+      }
+    }
+  }
+
+  private placeMegaRedwoodTree(chunk: Chunk, x: number, y: number, z: number, wx: number, wz: number): void {
+    const trunkH = 11 + Math.floor(coordHash(wx, wz, this.seed + 31) * 5);
+    if (y + trunkH + 4 >= WORLD_HEIGHT) return;
+    // Dramatic 2x2 towering redwood trunk
+    for (let dy = 0; dy < trunkH; dy++) {
+      for (let dz = 0; dz <= 1; dz++) {
+        for (let dx = 0; dx <= 1; dx++) {
+          const lx = x + dx;
+          const lz = z + dz;
+          if (lx >= 0 && lx < CHUNK_SIZE && lz >= 0 && lz < CHUNK_SIZE) {
+            chunk.set(lx, y + dy, lz, BlockId.SpruceLog);
+          }
+        }
+      }
+    }
+    // Tiered dark conifer canopy layers
+    for (let dy = Math.floor(trunkH * 0.48); dy <= trunkH + 2; dy++) {
+      const layer = dy % 2 === 0;
+      const topFade = dy >= trunkH ? 1 : 0;
+      const radius = dy >= trunkH + 2 ? 1 : topFade ? 2 : layer ? 3 : 2;
+      for (let dz = -radius; dz <= radius + 1; dz++) {
+        for (let dx = -radius; dx <= radius + 1; dx++) {
+          const lx = x + dx;
+          const lz = z + dz;
+          if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE) continue;
+          const cx = dx - 0.5;
+          const cz = dz - 0.5;
+          if (cx * cx + cz * cz > (radius + 0.55) * (radius + 0.55)) continue;
+          if (chunk.get(lx, y + dy, lz) === BlockId.Air) {
+            chunk.set(lx, y + dy, lz, BlockId.SpruceLeaves);
           }
         }
       }

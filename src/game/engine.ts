@@ -118,7 +118,7 @@ export class GameEngine {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.14;
     this.renderer.shadowMap.enabled = this.settings.graphicsQuality !== 'low';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -185,9 +185,9 @@ export class GameEngine {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.28, // strength
-      0.65, // radius
-      0.92  // threshold (only bright sunlight/torches/sunset glow)
+      0.34, // dreamy backlit glow strength
+      0.78, // wide soft volumetric scatter radius
+      0.86  // threshold
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -931,6 +931,7 @@ export class GameEngine {
     this.waterMat.uniforms.uTime.value = this.elapsed;
     this.waterMat.uniforms.uSunDir.value.copy(this.sky.state.sunDirection);
     this.waterMat.uniforms.uSunColor.value.copy(this.sky.state.sunColor);
+    this.waterMat.uniforms.uSkyTopColor.value.copy(this.sky.state.skyTopColor);
     this.waterMat.uniforms.uSkyColor.value.copy(this.sky.state.horizonColor);
     this.waterMat.uniforms.uFogColor.value.copy(this.fog.color);
 
