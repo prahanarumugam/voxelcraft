@@ -35,6 +35,34 @@ export class Inventory {
     this.selectedSlot = 0;
   }
 
+  public giveCreativeKit(): void {
+    this.slots.forEach((s) => {
+      s.item = null;
+      s.count = 0;
+      delete s.durability;
+    });
+    const palette: ItemId[] = [
+      BlockId.Grass, BlockId.Dirt, BlockId.Stone, BlockId.Cobblestone,
+      BlockId.Planks, BlockId.Wood, BlockId.Bricks, BlockId.Glass, BlockId.Torch,
+      BlockId.Sand, BlockId.Sandstone, BlockId.Snow, BlockId.Ice,
+      BlockId.SpruceLog, BlockId.SpruceLeaves, BlockId.BirchLog, BlockId.BirchLeaves,
+      BlockId.Leaves, BlockId.CraftingTable, BlockId.WoodDoor, BlockId.Gravel,
+      BlockId.Clay, BlockId.CoalOre, BlockId.IronOre, BlockId.GoldOre, BlockId.DiamondOre,
+      BlockId.FlowerRed, BlockId.FlowerYellow, BlockId.TallGrass, BlockId.Cactus,
+      'diamond_pickaxe', 'diamond_sword', 'iron_axe', 'apple', 'cooked_beef', 'wool',
+    ];
+    palette.forEach((id, i) => {
+      if (i >= INVENTORY_SIZE) return;
+      const def = getItemDef(id);
+      this.slots[i] = {
+        item: id,
+        count: def.isTool ? 1 : def.stackSize,
+        ...(def.isTool ? { durability: def.durability } : {}),
+      };
+    });
+    this.selectedSlot = 0;
+  }
+
   public getSelected(): InventorySlot {
     return this.slots[this.selectedSlot];
   }

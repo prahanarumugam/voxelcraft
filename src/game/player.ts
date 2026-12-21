@@ -21,6 +21,11 @@ export class PlayerController {
   public inWater = false;
   public headUnderwater = false;
   public sprinting = false;
+  public flying = false;
+  public noClip = false;
+  public allowFlight = false;
+  public creativeMode = false;
+  public hungerDrainMult = 1.0;
 
   public health = 20;
   public maxHealth = 20;
@@ -256,7 +261,7 @@ export class PlayerController {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
 
-    this.sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && moveFwd > 0 && this.hunger > 3;
+    this.sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && moveFwd > 0 && (this.creativeMode || this.flying || this.hunger > 3);
 
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
@@ -268,14 +273,21 @@ export class PlayerController {
       wishZ /= len;
     }
 
-    const speed = this.inWater ? 3.5 : this.sprinting ? 7.2 : 4.85;
-    const accel = this.onGround ? 14 : this.inWater ? 6 : 4.5;
+    const speed = this.flying ? (this.sprinting ? 13.5 : 8.5) : this.inWater ? 3.5 : this.sprinting ? 7.2 : 4.85;
+    const accel = this.flying ? 10 : this.onGround ? 14 : this.inWater ? 6 : 4.5;
 
     this.vel.x += (wishX * speed - this.vel.x) * Math.min(1, accel * dt);
     this.vel.z += (wishZ * speed - this.vel.z) * Math.min(1, accel * dt);
 
-    // Gravity & Jump / Swimming
-    if (this.inWater) {
+    // Gravity / Jump / Swimming / Creative or Spectator Flying
+    if (this.flying) {
+      let wishY = 0;
+      if (this.keys.has('Space')) wishY += 1;
+      if (this.keys.has('KeyC') || this.keys.has('ControlLeft')) wishY -= 1;
+      this.vel.y += (wishY * 7.8 - this.vel.y) * Math.min(1, 10 * dt);
+      this.fallStartY = null;
+      this.onGround = false;
+    } else if (this.inWater) {
       this.vel.y -= 9.0 * dt;
       if (this.keys.has('Space')) {
         this.vel.y = 4.2;
@@ -291,42 +303,48 @@ export class PlayerController {
     }
 
     // Track fall height
-    if (!this.onGround && !this.inWater && this.vel.y < -2) {
+    if (!this.flying && !this.onGround && !this.inWater && this.vel.y < -2) {
       if (this.fallStartY === null) this.fallStartY = this.pos.y;
     }
 
-    // Separate-axis collision resolution (clean wall sliding)
-    const nx = this.pos.x + this.vel.x * dt;
-    if (!this.collidesAt(nx, this.pos.y, this.pos.z)) {
-      this.pos.x = nx;
+    // Separate-axis collision resolution (clean wall sliding, or noclip for spectator)
+    if (this.noClip) {
+      this.pos.x += this.vel.x * dt;
+      this.pos.y = Math.max(4, Math.min(92, this.pos.y + this.vel.y * dt));
+      this.pos.z += this.vel.z * dt;
     } else {
-      this.vel.x = 0;
-    }
+      const nx = this.pos.x + this.vel.x * dt;
+      if (!this.collidesAt(nx, this.pos.y, this.pos.z)) {
+        this.pos.x = nx;
+      } else {
+        this.vel.x = 0;
+      }
 
-    const nz = this.pos.z + this.vel.z * dt;
-    if (!this.collidesAt(this.pos.x, this.pos.y, nz)) {
-      this.pos.z = nz;
-    } else {
-      this.vel.z = 0;
-    }
+      const nz = this.pos.z + this.vel.z * dt;
+      if (!this.collidesAt(this.pos.x, this.pos.y, nz)) {
+        this.pos.z = nz;
+      } else {
+        this.vel.z = 0;
+      }
 
-    const ny = this.pos.y + this.vel.y * dt;
-    if (!this.collidesAt(this.pos.x, ny, this.pos.z)) {
-      this.pos.y = ny;
-      this.onGround = false;
-    } else {
-      if (this.vel.y < 0) {
-        this.onGround = true;
-        if (this.fallStartY !== null) {
-          const drop = this.fallStartY - this.pos.y;
-          if (drop > 4.2) {
-            const dmg = Math.floor((drop - 3.5) * 1.4);
-            if (dmg > 0) onDamage(dmg);
+      const ny = this.pos.y + this.vel.y * dt;
+      if (!this.collidesAt(this.pos.x, ny, this.pos.z)) {
+        this.pos.y = ny;
+        this.onGround = false;
+      } else {
+        if (this.vel.y < 0) {
+          this.onGround = true;
+          if (!this.creativeMode && !this.flying && this.fallStartY !== null) {
+            const drop = this.fallStartY - this.pos.y;
+            if (drop > 4.2) {
+              const dmg = Math.floor((drop - 3.5) * 1.4);
+              if (dmg > 0) onDamage(dmg);
+            }
           }
           this.fallStartY = null;
         }
+        this.vel.y = 0;
       }
-      this.vel.y = 0;
     }
 
     // Safety floor
@@ -351,15 +369,17 @@ export class PlayerController {
       this.bobPhase *= Math.max(0, 1 - dt * 8);
     }
 
-    // Subtle hunger drain & health regen
-    this.hungerTimer += dt * (this.sprinting ? 2.2 : 0.7);
-    if (this.hungerTimer >= 16) {
-      this.hungerTimer = 0;
-      if (this.hunger > 0) this.hunger = Math.max(0, this.hunger - 1);
-      if (this.hunger >= 17 && this.health < this.maxHealth) {
-        this.health = Math.min(this.maxHealth, this.health + 1);
-      } else if (this.hunger === 0) {
-        onDamage(1);
+    // Subtle hunger drain & health regen (disabled in Creative / Spectator)
+    if (!this.creativeMode && !this.noClip) {
+      this.hungerTimer += dt * (this.sprinting ? 2.2 : 0.7) * this.hungerDrainMult;
+      if (this.hungerTimer >= 16) {
+        this.hungerTimer = 0;
+        if (this.hunger > 0) this.hunger = Math.max(0, this.hunger - 1);
+        if (this.hunger >= 17 && this.health < this.maxHealth) {
+          this.health = Math.min(this.maxHealth, this.health + 1);
+        } else if (this.hunger === 0) {
+          onDamage(1);
+        }
       }
     }
 

@@ -17,10 +17,13 @@ import {
   BiomeId,
   BlockId,
   CHUNK_SIZE,
+  Difficulty,
   GameMode,
   GameSettings,
+  PlayMode,
   PLAYER_HEIGHT,
   PLAYER_RADIUS,
+  WorldGenPreset,
   WorldMetadata,
   WorldSaveData,
 } from './types';
@@ -37,6 +40,10 @@ interface ChunkVisual {
 
 export interface HudSnapshot {
   mode: GameMode;
+  playMode: PlayMode;
+  difficulty: Difficulty;
+  hardcoreDead: boolean;
+  flying: boolean;
   health: number;
   maxHealth: number;
   hunger: number;
@@ -101,6 +108,7 @@ export class GameEngine {
   private mouseDownRight = false;
   private placeCooldown = 0;
   private menuAngle = 0;
+  private lastSpaceTap = 0;
   private uiCallback: ((snap: HudSnapshot) => void) | null = null;
   private invChangeCallback: (() => void) | null = null;
   private toastCallback: ((msg: string) => void) | null = null;
@@ -230,15 +238,26 @@ export class GameEngine {
     this.toastCallback?.(msg);
   }
 
-  private createMeta(name: string, seed: number, sp: { x: number; y: number; z: number }): WorldMetadata {
+  private createMeta(
+    name: string,
+    seed: number,
+    sp: { x: number; y: number; z: number },
+    playMode: PlayMode = 'survival',
+    difficulty: Difficulty = 'normal',
+    worldGen: WorldGenPreset = 'standard'
+  ): WorldMetadata {
     const now = Date.now();
     return {
       id: `world_${now}_${Math.floor(Math.random() * 9999)}`,
       name,
       seed,
+      playMode,
+      difficulty: playMode === 'hardcore' ? 'hard' : difficulty,
+      worldGen,
+      hardcoreDead: false,
       createdAt: now,
       lastPlayed: now,
-      timeOfDay: 0.22,
+      timeOfDay: 0.14,
       dayCount: 1,
       player: {
         x: sp.x,
@@ -255,6 +274,17 @@ export class GameEngine {
       selectedSlot: 0,
       modifiedCount: 0,
     };
+  }
+
+  private configurePlayerForMode(): void {
+    const pm = this.currentWorldMeta.playMode;
+    this.player.creativeMode = pm === 'creative';
+    this.player.allowFlight = pm === 'creative';
+    this.player.hungerDrainMult = pm === 'hardcore' ? 1.65 : this.currentWorldMeta.difficulty === 'hard' ? 1.35 : this.currentWorldMeta.difficulty === 'easy' ? 0.65 : 1.0;
+    if (pm !== 'creative' && this.mode !== 'spectator') {
+      this.player.flying = false;
+      this.player.noClip = false;
+    }
   }
 
   public applySettings(s: GameSettings): void {
@@ -305,12 +335,21 @@ export class GameEngine {
     this.waterMat.uniforms.uFogDensity.value = this.fog.density;
   }
 
-  public startNewWorld(name: string, seed: number): void {
+  public startNewWorld(
+    name: string,
+    seed: number,
+    playMode: PlayMode = 'survival',
+    difficulty: Difficulty = 'normal',
+    worldGen: WorldGenPreset = 'standard'
+  ): void {
     this.clearWorldVisuals();
     this.entities.clear();
 
-    this.world = new VoxelWorld(seed);
+    this.world = new VoxelWorld(seed, undefined, worldGen);
     this.inventory = new Inventory();
+    if (playMode === 'creative') {
+      this.inventory.giveCreativeKit();
+    }
     this.player = new PlayerController(this.camera, this.scene, this.world, this.audio);
     this.entities = new EntityManager(this.scene, this.world);
     this.applySettings(this.settings);
@@ -320,23 +359,31 @@ export class GameEngine {
     this.player.health = 20;
     this.player.hunger = 20;
     this.player.updateHeldVisual(this.inventory);
-    this.sky.timeOfDay = 0.22;
+    this.sky.timeOfDay = 0.14;
     this.sky.dayCount = 1;
 
-    this.currentWorldMeta = this.createMeta(name || 'New World', seed, sp);
+    this.currentWorldMeta = this.createMeta(name || 'New World', seed, sp, playMode, difficulty, worldGen);
+    this.configurePlayerForMode();
+    if (playMode === 'creative') {
+      this.player.flying = true;
+    }
     this.primeInitialChunks(Math.min(4, this.settings.renderDistance));
     this.entities.spawnInitialWildlife(this.player.pos);
 
     this.invChangeCallback?.();
     this.enterPlayMode();
-    this.toast(`Created "${this.currentWorldMeta.name}"`);
+    this.toast(`Created "${this.currentWorldMeta.name}" (${playMode.toUpperCase()})`);
   }
 
   public loadSavedWorld(save: WorldSaveData): void {
     this.clearWorldVisuals();
     this.entities.clear();
 
-    this.world = new VoxelWorld(save.meta.seed, save.modifications);
+    const playMode: PlayMode = save.meta.playMode ?? 'survival';
+    const difficulty: Difficulty = save.meta.difficulty ?? (playMode === 'hardcore' ? 'hard' : 'normal');
+    const worldGen: WorldGenPreset = save.meta.worldGen ?? 'standard';
+
+    this.world = new VoxelWorld(save.meta.seed, save.modifications, worldGen);
     this.inventory = new Inventory(save.meta.inventory);
     this.inventory.selectedSlot = save.meta.selectedSlot ?? 0;
 
@@ -354,14 +401,48 @@ export class GameEngine {
 
     this.sky.timeOfDay = save.meta.timeOfDay;
     this.sky.dayCount = save.meta.dayCount;
-    this.currentWorldMeta = { ...save.meta, lastPlayed: Date.now() };
+    this.currentWorldMeta = { ...save.meta, playMode, difficulty, worldGen, lastPlayed: Date.now() };
+    this.configurePlayerForMode();
 
     this.primeInitialChunks(Math.min(4, this.settings.renderDistance));
     this.entities.spawnInitialWildlife(this.player.pos);
 
     this.invChangeCallback?.();
-    this.enterPlayMode();
-    this.toast(`Loaded "${this.currentWorldMeta.name}"`);
+    if (this.currentWorldMeta.playMode === 'hardcore' && this.currentWorldMeta.hardcoreDead) {
+      this.enterSpectatorMode();
+      this.toast('Hardcore world locked — Spectator Mode');
+    } else {
+      this.enterPlayMode();
+      this.toast(`Loaded "${this.currentWorldMeta.name}"`);
+    }
+  }
+
+  public enterSpectatorMode(): void {
+    this.audio.unlock();
+    this.mode = 'spectator';
+    this.player.flying = true;
+    this.player.noClip = true;
+    this.player.creativeMode = true;
+    this.player.handGroup.visible = false;
+    this.player.outlineBox.visible = false;
+    this.player.crackOverlay.visible = false;
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.player.pitch, this.player.yaw, 0);
+    this.requestPointerLock();
+  }
+
+  public capturePreviewThumbnail(): string | undefined {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 240;
+      c.height = 135;
+      const ctx = c.getContext('2d');
+      if (!ctx) return undefined;
+      ctx.drawImage(this.canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.72);
+    } catch {
+      return undefined;
+    }
   }
 
   public async saveCurrentWorld(): Promise<void> {
@@ -382,6 +463,8 @@ export class GameEngine {
     this.currentWorldMeta.inventory = this.inventory.clone();
     this.currentWorldMeta.selectedSlot = this.inventory.selectedSlot;
     this.currentWorldMeta.modifiedCount = this.world.modifications.size;
+    const thumb = this.capturePreviewThumbnail();
+    if (thumb) this.currentWorldMeta.previewDataUrl = thumb;
 
     const data: WorldSaveData = {
       meta: this.currentWorldMeta,
@@ -591,10 +674,17 @@ export class GameEngine {
 
   private damagePlayer(dmg: number): void {
     if (this.mode !== 'playing' || dmg <= 0) return;
-    this.player.health = Math.max(0, this.player.health - dmg);
+    if (this.currentWorldMeta.playMode === 'creative') return;
+    const mult = this.currentWorldMeta.playMode === 'hardcore' ? 1.8 : this.currentWorldMeta.difficulty === 'hard' ? 1.45 : this.currentWorldMeta.difficulty === 'easy' ? 0.65 : 1.0;
+    const finalDmg = Math.max(1, Math.round(dmg * mult));
+    this.player.health = Math.max(0, this.player.health - finalDmg);
     this.hurtFlash = 1.0;
     this.audio.playHurt();
     if (this.player.health <= 0) {
+      if (this.currentWorldMeta.playMode === 'hardcore') {
+        this.currentWorldMeta.hardcoreDead = true;
+        void this.saveCurrentWorld();
+      }
       this.mode = 'dead';
       this.mouseDownLeft = false;
       this.mouseDownRight = false;
@@ -647,7 +737,9 @@ export class GameEngine {
       this.player.triggerSwing();
     }
 
-    this.player.breakProgress += (dt * speed) / Math.max(0.08, def.hardness);
+    this.player.breakProgress += this.currentWorldMeta.playMode === 'creative'
+      ? 2.5
+      : (dt * speed) / Math.max(0.08, def.hardness);
 
     if (this.player.breakProgress >= 1.0) {
       this.player.breakProgress = 0;
@@ -658,18 +750,20 @@ export class GameEngine {
         this.audio.playBreak(def.sound);
         this.particles.spawnBlockBreak(hit.x, hit.y, hit.z, hit.blockId, 14);
 
-        const dropItem = def.drop === null ? null : def.drop !== undefined ? def.drop : hit.blockId;
-        if (dropItem !== null) {
-          this.entities.spawnDrop(dropItem, def.dropCount ?? 1, hit.x + 0.5, hit.y + 0.4, hit.z + 0.5);
-        }
-
-        if (toolDef?.isTool) {
-          const broke = this.inventory.damageSelectedTool(1);
-          if (broke) {
-            this.toast(`${toolDef.name} broke!`);
-            this.player.updateHeldVisual(this.inventory);
+        if (this.currentWorldMeta.playMode !== 'creative') {
+          const dropItem = def.drop === null ? null : def.drop !== undefined ? def.drop : hit.blockId;
+          if (dropItem !== null) {
+            this.entities.spawnDrop(dropItem, def.dropCount ?? 1, hit.x + 0.5, hit.y + 0.4, hit.z + 0.5);
           }
-          this.invChangeCallback?.();
+
+          if (toolDef?.isTool) {
+            const broke = this.inventory.damageSelectedTool(1);
+            if (broke) {
+              this.toast(`${toolDef.name} broke!`);
+              this.player.updateHeldVisual(this.inventory);
+            }
+            this.invChangeCallback?.();
+          }
         }
       }
     }
@@ -729,7 +823,9 @@ export class GameEngine {
       this.audio.playPlace(blockDef.sound);
       this.particles.spawnBlockPlace(tx, ty, tz, sel.item);
       this.player.triggerSwing();
-      this.inventory.consumeSelected(1);
+      if (this.currentWorldMeta.playMode !== 'creative') {
+        this.inventory.consumeSelected(1);
+      }
       this.player.updateHeldVisual(this.inventory);
       this.invChangeCallback?.();
     }
@@ -807,10 +903,27 @@ export class GameEngine {
       return;
     }
 
-    if (this.mode !== 'playing') return;
+    if (e.code === 'KeyF' && this.mode === 'playing' && this.player.allowFlight) {
+      this.player.flying = !this.player.flying;
+      this.player.vel.y = 0;
+      this.toast(this.player.flying ? 'Flight enabled' : 'Flight disabled');
+      return;
+    }
+
+    if (e.code === 'Space' && this.mode === 'playing' && this.player.allowFlight) {
+      const now = performance.now();
+      if (now - this.lastSpaceTap < 280) {
+        this.player.flying = !this.player.flying;
+        this.player.vel.y = 0;
+        this.toast(this.player.flying ? 'Flight enabled' : 'Flight disabled');
+      }
+      this.lastSpaceTap = now;
+    }
+
+    if (this.mode !== 'playing' && this.mode !== 'spectator') return;
 
     this.player.setKey(e.code, true);
-    if (e.code.startsWith('Digit')) {
+    if (this.mode === 'playing' && e.code.startsWith('Digit')) {
       const n = Number(e.code.replace('Digit', ''));
       if (n >= 1 && n <= 9) this.selectHotbarSlot(n - 1);
     }
@@ -821,19 +934,20 @@ export class GameEngine {
   };
 
   private handleMouseMove = (e: MouseEvent): void => {
-    if (this.mode !== 'playing') return;
+    if (this.mode !== 'playing' && this.mode !== 'spectator') return;
     if (document.pointerLockElement === this.canvas) {
       this.player.rotate(e.movementX, e.movementY);
     }
   };
 
   private handleMouseDown = (e: MouseEvent): void => {
-    if (this.mode !== 'playing') return;
+    if (this.mode !== 'playing' && this.mode !== 'spectator') return;
     this.audio.unlock();
     if (document.pointerLockElement !== this.canvas) {
       this.requestPointerLock();
       return;
     }
+    if (this.mode === 'spectator') return;
     if (e.button === 0) {
       if (!this.tryMeleeAttack()) {
         this.mouseDownLeft = true;
@@ -899,12 +1013,13 @@ export class GameEngine {
         }
       }
 
-      const isNight = this.sky.state.dayFactor < 0.28;
+      const isNight = this.sky.state.dayFactor < 0.28 && this.currentWorldMeta.playMode !== 'creative';
       this.entities.update(
         dt,
         this.player.pos,
         isNight,
         (dmg, kx, kz) => {
+          if (this.currentWorldMeta.playMode === 'creative') return;
           this.damagePlayer(dmg);
           this.player.vel.x += kx;
           this.player.vel.z += kz;
@@ -921,6 +1036,10 @@ export class GameEngine {
       this.sky.update(dt, this.elapsed, this.player.pos, true);
       const isUnderground = this.player.pos.y < 24;
       this.audio.updateAmbience(dt, !isNight, isUnderground, this.player.headUnderwater);
+      this.streamChunks();
+    } else if (this.mode === 'spectator') {
+      this.player.update(dt, () => {});
+      this.sky.update(dt, this.elapsed, this.player.pos, false);
       this.streamChunks();
     } else {
       this.sky.update(dt, this.elapsed, this.player.pos, false);
@@ -968,6 +1087,10 @@ export class GameEngine {
       const hit = this.mode === 'playing' ? this.player.breakingTarget ?? this.player.raycast(6.2) : null;
       this.uiCallback({
         mode: this.mode,
+        playMode: this.currentWorldMeta.playMode,
+        difficulty: this.currentWorldMeta.difficulty,
+        hardcoreDead: !!this.currentWorldMeta.hardcoreDead,
+        flying: this.player.flying,
         health: this.player.health,
         maxHealth: this.player.maxHealth,
         hunger: this.player.hunger,

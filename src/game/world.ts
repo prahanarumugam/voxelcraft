@@ -6,6 +6,7 @@ import {
   CHUNK_SIZE,
   WATER_LEVEL,
   WORLD_HEIGHT,
+  WorldGenPreset,
 } from './types';
 
 export function chunkKey(cx: number, cz: number): string {
@@ -47,6 +48,7 @@ export class Chunk {
 
 export class VoxelWorld {
   public readonly seed: number;
+  public readonly worldGen: WorldGenPreset;
   private readonly noise: NoiseEngine;
   private readonly tempNoise: NoiseEngine;
   private readonly humidNoise: NoiseEngine;
@@ -56,8 +58,9 @@ export class VoxelWorld {
   public readonly modifications: Map<string, BlockId> = new Map();
   private readonly villageCenters: Set<string> = new Set();
 
-  constructor(seed: number, modifications?: Array<[string, number]>) {
+  constructor(seed: number, modifications?: Array<[string, number]>, worldGen: WorldGenPreset = 'standard') {
     this.seed = seed >>> 0;
+    this.worldGen = worldGen;
     this.noise = new NoiseEngine(this.seed);
     this.tempNoise = new NoiseEngine(this.seed + 1013);
     this.humidNoise = new NoiseEngine(this.seed + 2719);
@@ -86,27 +89,31 @@ export class VoxelWorld {
   }
 
   public getTerrainHeight(wx: number, wz: number): { height: number; biome: BiomeId } {
+    if (this.worldGen === 'flat') {
+      return { height: WATER_LEVEL + 4, biome: 'plains' };
+    }
     const biome = this.getBiome(wx, wz);
     const cont = this.noise.fbm2D(wx * 0.005, wz * 0.005, 4);
     const hills = this.noise.fbm2D(wx * 0.018, wz * 0.018, 3);
     const ridged = this.detailNoise.ridged2D(wx * 0.01, wz * 0.01, 4);
+    const amp = this.worldGen === 'amplified' ? 1.55 : 1.0;
 
     // River carving
     const river = Math.abs(this.detailNoise.noise2D(wx * 0.0075 + 41.3, wz * 0.0075 - 17.8));
     const riverCut = river < 0.042 ? (1 - river / 0.042) : 0;
 
-    let base = 31 + cont * 12 + hills * 7;
+    let base = 31 + cont * 12 * amp + hills * 7 * amp;
 
     if (biome === 'ocean') {
       base = 20 + cont * 10 + hills * 3;
     } else if (biome === 'mountains') {
-      base = 34 + cont * 14 + ridged * 32 + hills * 6;
+      base = 34 + cont * 14 * amp + ridged * 32 * amp + hills * 6;
     } else if (biome === 'snow') {
-      base = 33 + cont * 10 + ridged * 18 + hills * 5;
+      base = 33 + cont * 10 * amp + ridged * 18 * amp + hills * 5;
     } else if (biome === 'desert') {
       base = 30 + cont * 6 + hills * 4;
     } else if (biome === 'forest') {
-      base = 32 + cont * 9 + hills * 6;
+      base = 32 + cont * 9 * amp + hills * 6;
     }
 
     // Apply subtle river bed carve

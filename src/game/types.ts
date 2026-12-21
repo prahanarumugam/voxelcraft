@@ -5,7 +5,10 @@ export const PLAYER_HEIGHT = 1.72;
 export const PLAYER_EYE_HEIGHT = 1.54;
 export const PLAYER_RADIUS = 0.3;
 
-export type GameMode = 'menu' | 'playing' | 'paused' | 'inventory' | 'dead';
+export type GameMode = 'menu' | 'playing' | 'paused' | 'inventory' | 'dead' | 'spectator';
+export type PlayMode = 'creative' | 'survival' | 'hardcore';
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export type WorldGenPreset = 'standard' | 'amplified' | 'flat';
 export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
 export type TextureQuality = 'crisp' | 'smooth';
@@ -156,6 +159,11 @@ export interface WorldMetadata {
   id: string;
   name: string;
   seed: number;
+  playMode: PlayMode;
+  difficulty: Difficulty;
+  worldGen: WorldGenPreset;
+  hardcoreDead?: boolean;
+  previewDataUrl?: string;
   createdAt: number;
   lastPlayed: number;
   timeOfDay: number; // 0..1 (0.25=noon, 0.75=midnight)
