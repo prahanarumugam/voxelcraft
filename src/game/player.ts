@@ -1,0 +1,415 @@
+import * as THREE from 'three';
+import { getBlockDef, getItemDef, isBlockId } from './blocks';
+import { AudioEngine } from './audio';
+import { Inventory } from './inventory';
+import {
+  BlockId,
+  PLAYER_EYE_HEIGHT,
+  PLAYER_HEIGHT,
+  PLAYER_RADIUS,
+  RaycastHit,
+} from './types';
+import { VoxelWorld } from './world';
+
+export class PlayerController {
+  public readonly pos = new THREE.Vector3(0, 42, 0);
+  public readonly vel = new THREE.Vector3();
+  public yaw = 0;
+  public pitch = 0;
+
+  public onGround = false;
+  public inWater = false;
+  public headUnderwater = false;
+  public sprinting = false;
+
+  public health = 20;
+  public maxHealth = 20;
+  public hunger = 20;
+  public maxHunger = 20;
+  private hungerTimer = 0;
+  private fallStartY: number | null = null;
+  private stepDist = 0;
+  private bobPhase = 0;
+
+  // Held viewmodel
+  public readonly handGroup = new THREE.Group();
+  private readonly handMesh: THREE.Mesh;
+  private swingTime = 0;
+
+  // Keys
+  private readonly keys: Set<string> = new Set();
+
+  // Breaking state
+  public breakingTarget: RaycastHit | null = null;
+  public breakProgress = 0; // 0..1
+
+  // Hit outline & cracking overlay
+  public readonly outlineBox: THREE.LineSegments;
+  public readonly crackOverlay: THREE.Mesh;
+
+  private readonly camera: THREE.PerspectiveCamera;
+  private readonly world: VoxelWorld;
+  private readonly audio: AudioEngine;
+  public baseFov = 75;
+  public sensitivity = 1.0;
+  public invertY = false;
+
+  constructor(camera: THREE.PerspectiveCamera, scene: THREE.Scene, world: VoxelWorld, audio: AudioEngine) {
+    this.camera = camera;
+    this.world = world;
+    this.audio = audio;
+
+    // Selection outline
+    const edges = new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006));
+    this.outlineBox = new THREE.LineSegments(
+      edges,
+      new THREE.LineBasicMaterial({ color: 0xf5b82e, transparent: true, opacity: 0.92 })
+    );
+    this.outlineBox.visible = false;
+    scene.add(this.outlineBox);
+
+    // Block-breaking progress overlay
+    this.crackOverlay = new THREE.Mesh(
+      new THREE.BoxGeometry(1.012, 1.012, 1.012),
+      new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+      })
+    );
+    this.crackOverlay.visible = false;
+    scene.add(this.crackOverlay);
+
+    // First-person hand/tool placeholder attached to camera
+    this.handMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.28, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0xc89a6b })
+    );
+    this.handGroup.add(this.handMesh);
+    this.handGroup.position.set(0.42, -0.34, -0.58);
+    camera.add(this.handGroup);
+    scene.add(camera);
+  }
+
+  public setKey(code: string, down: boolean): void {
+    if (down) this.keys.add(code);
+    else this.keys.delete(code);
+  }
+
+  public clearKeys(): void {
+    this.keys.clear();
+  }
+
+  public triggerSwing(): void {
+    this.swingTime = 0.24;
+  }
+
+  public updateHeldVisual(inv: Inventory): void {
+    const slot = inv.getSelected();
+    const mat = this.handMesh.material as THREE.MeshLambertMaterial;
+    if (!slot.item) {
+      this.handMesh.scale.set(0.8, 1.2, 0.8);
+      mat.color.setHex(0xdcb08a);
+      return;
+    }
+    const def = getItemDef(slot.item);
+    if (def.isTool) {
+      this.handMesh.scale.set(0.32, 1.85, 0.32);
+      if (def.toolTier === 4) mat.color.setHex(0x22d3ee);
+      else if (def.toolTier === 3) mat.color.setHex(0xdbeafe);
+      else if (def.toolTier === 2) mat.color.setHex(0x9ca3af);
+      else mat.color.setHex(0xa36e3b);
+    } else if (isBlockId(slot.item)) {
+      this.handMesh.scale.set(1.15, 0.9, 1.15);
+      const b = slot.item;
+      const map: Partial<Record<BlockId, number>> = {
+        [BlockId.Grass]: 0x5ca03c,
+        [BlockId.Dirt]: 0x845c3c,
+        [BlockId.Stone]: 0x7e8288,
+        [BlockId.Cobblestone]: 0x6b6f75,
+        [BlockId.Planks]: 0xb28a56,
+        [BlockId.Wood]: 0x6c4e32,
+        [BlockId.Glass]: 0xc2e6ff,
+        [BlockId.Torch]: 0xffaa22,
+        [BlockId.Bricks]: 0xa24c38,
+        [BlockId.Sand]: 0xe0ce98,
+        [BlockId.Snow]: 0xf0f5fc,
+      };
+      mat.color.setHex(map[b] ?? 0xa8a29e);
+    } else {
+      this.handMesh.scale.set(0.65, 0.65, 0.65);
+      mat.color.setHex(def.foodValue ? 0xdc2626 : 0xf5b82e);
+    }
+  }
+
+  public rotate(dx: number, dy: number): void {
+    const scale = 0.0022 * this.sensitivity;
+    this.yaw -= dx * scale;
+    this.pitch -= dy * scale * (this.invertY ? -1 : 1);
+    const limit = Math.PI * 0.492;
+    this.pitch = Math.max(-limit, Math.min(limit, this.pitch));
+  }
+
+  public getLookDirection(): THREE.Vector3 {
+    const dir = new THREE.Vector3(0, 0, -1);
+    dir.applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
+    return dir.normalize();
+  }
+
+  public getEyePosition(): THREE.Vector3 {
+    return new THREE.Vector3(this.pos.x, this.pos.y + PLAYER_EYE_HEIGHT, this.pos.z);
+  }
+
+  // Fast 3D DDA Voxel Raycast
+  public raycast(maxDist = 6.2): RaycastHit | null {
+    const origin = this.getEyePosition();
+    const dir = this.getLookDirection();
+
+    let x = Math.floor(origin.x);
+    let y = Math.floor(origin.y);
+    let z = Math.floor(origin.z);
+
+    const stepX = dir.x >= 0 ? 1 : -1;
+    const stepY = dir.y >= 0 ? 1 : -1;
+    const stepZ = dir.z >= 0 ? 1 : -1;
+
+    const tDeltaX = dir.x !== 0 ? Math.abs(1 / dir.x) : 1e9;
+    const tDeltaY = dir.y !== 0 ? Math.abs(1 / dir.y) : 1e9;
+    const tDeltaZ = dir.z !== 0 ? Math.abs(1 / dir.z) : 1e9;
+
+    let tMaxX = dir.x !== 0 ? ((dir.x > 0 ? x + 1 - origin.x : origin.x - x) * tDeltaX) : 1e9;
+    let tMaxY = dir.y !== 0 ? ((dir.y > 0 ? y + 1 - origin.y : origin.y - y) * tDeltaY) : 1e9;
+    let tMaxZ = dir.z !== 0 ? ((dir.z > 0 ? z + 1 - origin.z : origin.z - z) * tDeltaZ) : 1e9;
+
+    let dist = 0;
+    let nx = 0, ny = 0, nz = 0;
+
+    while (dist <= maxDist) {
+      const id = this.world.getBlock(x, y, z);
+      if (id !== BlockId.Air && id !== BlockId.Water) {
+        return { x, y, z, nx, ny, nz, distance: dist, blockId: id };
+      }
+
+      if (tMaxX < tMaxY) {
+        if (tMaxX < tMaxZ) {
+          x += stepX;
+          dist = tMaxX;
+          tMaxX += tDeltaX;
+          nx = -stepX; ny = 0; nz = 0;
+        } else {
+          z += stepZ;
+          dist = tMaxZ;
+          tMaxZ += tDeltaZ;
+          nx = 0; ny = 0; nz = -stepZ;
+        }
+      } else {
+        if (tMaxY < tMaxZ) {
+          y += stepY;
+          dist = tMaxY;
+          tMaxY += tDeltaY;
+          nx = 0; ny = -stepY; nz = 0;
+        } else {
+          z += stepZ;
+          dist = tMaxZ;
+          tMaxZ += tDeltaZ;
+          nx = 0; ny = 0; nz = -stepZ;
+        }
+      }
+    }
+    return null;
+  }
+
+  private collidesAt(px: number, py: number, pz: number): boolean {
+    const minX = Math.floor(px - PLAYER_RADIUS);
+    const maxX = Math.floor(px + PLAYER_RADIUS);
+    const minY = Math.floor(py);
+    const maxY = Math.floor(py + PLAYER_HEIGHT - 0.05);
+    const minZ = Math.floor(pz - PLAYER_RADIUS);
+    const maxZ = Math.floor(pz + PLAYER_RADIUS);
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let z = minZ; z <= maxZ; z++) {
+        for (let x = minX; x <= maxX; x++) {
+          if (this.world.isSolid(x, y, z)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  public update(dt: number, onDamage: (dmg: number) => void): void {
+    const wasInWater = this.inWater;
+    this.inWater =
+      this.world.isWater(this.pos.x, this.pos.y + 0.35, this.pos.z) ||
+      this.world.isWater(this.pos.x, this.pos.y + 1.0, this.pos.z);
+    this.headUnderwater = this.world.isWater(this.pos.x, this.pos.y + PLAYER_EYE_HEIGHT, this.pos.z);
+    if (this.inWater && !wasInWater) {
+      this.audio.playSplash();
+    }
+
+    // Input direction
+    let moveFwd = 0;
+    let moveRight = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveFwd += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveFwd -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveRight += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveRight -= 1;
+
+    this.sprinting = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) && moveFwd > 0 && this.hunger > 3;
+
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    let wishX = -sin * moveFwd + cos * moveRight;
+    let wishZ = -cos * moveFwd - sin * moveRight;
+    const len = Math.hypot(wishX, wishZ);
+    if (len > 0) {
+      wishX /= len;
+      wishZ /= len;
+    }
+
+    const speed = this.inWater ? 3.5 : this.sprinting ? 7.2 : 4.85;
+    const accel = this.onGround ? 14 : this.inWater ? 6 : 4.5;
+
+    this.vel.x += (wishX * speed - this.vel.x) * Math.min(1, accel * dt);
+    this.vel.z += (wishZ * speed - this.vel.z) * Math.min(1, accel * dt);
+
+    // Gravity & Jump / Swimming
+    if (this.inWater) {
+      this.vel.y -= 9.0 * dt;
+      if (this.keys.has('Space')) {
+        this.vel.y = 4.2;
+      }
+      this.vel.y = Math.max(-4.5, Math.min(4.8, this.vel.y));
+      this.fallStartY = null;
+    } else {
+      this.vel.y -= 24.5 * dt;
+      if (this.keys.has('Space') && this.onGround) {
+        this.vel.y = 8.6;
+        this.onGround = false;
+      }
+    }
+
+    // Track fall height
+    if (!this.onGround && !this.inWater && this.vel.y < -2) {
+      if (this.fallStartY === null) this.fallStartY = this.pos.y;
+    }
+
+    // Separate-axis collision resolution (clean wall sliding)
+    const nx = this.pos.x + this.vel.x * dt;
+    if (!this.collidesAt(nx, this.pos.y, this.pos.z)) {
+      this.pos.x = nx;
+    } else {
+      this.vel.x = 0;
+    }
+
+    const nz = this.pos.z + this.vel.z * dt;
+    if (!this.collidesAt(this.pos.x, this.pos.y, nz)) {
+      this.pos.z = nz;
+    } else {
+      this.vel.z = 0;
+    }
+
+    const ny = this.pos.y + this.vel.y * dt;
+    if (!this.collidesAt(this.pos.x, ny, this.pos.z)) {
+      this.pos.y = ny;
+      this.onGround = false;
+    } else {
+      if (this.vel.y < 0) {
+        this.onGround = true;
+        if (this.fallStartY !== null) {
+          const drop = this.fallStartY - this.pos.y;
+          if (drop > 4.2) {
+            const dmg = Math.floor((drop - 3.5) * 1.4);
+            if (dmg > 0) onDamage(dmg);
+          }
+          this.fallStartY = null;
+        }
+      }
+      this.vel.y = 0;
+    }
+
+    // Safety floor
+    if (this.pos.y < -12) {
+      const sp = this.world.findSpawnPoint();
+      this.pos.set(sp.x, sp.y + 2, sp.z);
+      this.vel.set(0, 0, 0);
+      onDamage(4);
+    }
+
+    // Walking head bob & footsteps
+    const horizSpeed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.onGround && horizSpeed > 0.6) {
+      this.bobPhase += dt * (this.sprinting ? 12.5 : 9.0);
+      this.stepDist += horizSpeed * dt;
+      if (this.stepDist > (this.sprinting ? 2.1 : 1.75)) {
+        this.stepDist = 0;
+        const below = this.world.getBlock(this.pos.x, this.pos.y - 0.2, this.pos.z);
+        this.audio.playFootstep(getBlockDef(below).sound);
+      }
+    } else {
+      this.bobPhase *= Math.max(0, 1 - dt * 8);
+    }
+
+    // Subtle hunger drain & health regen
+    this.hungerTimer += dt * (this.sprinting ? 2.2 : 0.7);
+    if (this.hungerTimer >= 16) {
+      this.hungerTimer = 0;
+      if (this.hunger > 0) this.hunger = Math.max(0, this.hunger - 1);
+      if (this.hunger >= 17 && this.health < this.maxHealth) {
+        this.health = Math.min(this.maxHealth, this.health + 1);
+      } else if (this.hunger === 0) {
+        onDamage(1);
+      }
+    }
+
+    // Smooth camera transform + sprint FOV kick
+    const targetFov = this.baseFov + (this.sprinting ? 8 : 0);
+    if (Math.abs(this.camera.fov - targetFov) > 0.05) {
+      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 10);
+      this.camera.updateProjectionMatrix();
+    }
+
+    const bobY = this.onGround ? Math.sin(this.bobPhase) * 0.045 : 0;
+    const bobX = this.onGround ? Math.cos(this.bobPhase * 0.5) * 0.025 : 0;
+    this.camera.position.set(
+      this.pos.x + bobX,
+      this.pos.y + PLAYER_EYE_HEIGHT + bobY,
+      this.pos.z
+    );
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+
+    // Viewmodel swing animation
+    if (this.swingTime > 0) {
+      this.swingTime = Math.max(0, this.swingTime - dt);
+      const t = 1 - this.swingTime / 0.24;
+      const arc = Math.sin(t * Math.PI);
+      this.handGroup.rotation.x = -arc * 0.85;
+      this.handGroup.rotation.z = arc * 0.35;
+      this.handGroup.position.set(0.42 - arc * 0.14, -0.34 - arc * 0.06, -0.58 - arc * 0.1);
+    } else {
+      this.handGroup.rotation.x = 0;
+      this.handGroup.rotation.z = 0;
+      this.handGroup.position.set(0.42, -0.34 + bobY * 0.5, -0.58);
+    }
+  }
+
+  public updateTargetOutline(hit: RaycastHit | null): void {
+    if (!hit) {
+      this.outlineBox.visible = false;
+      this.crackOverlay.visible = false;
+      return;
+    }
+    this.outlineBox.visible = true;
+    this.outlineBox.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+
+    if (this.breakProgress > 0.02) {
+      this.crackOverlay.visible = true;
+      this.crackOverlay.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+      (this.crackOverlay.material as THREE.MeshBasicMaterial).opacity = Math.min(0.65, this.breakProgress * 0.68);
+    } else {
+      this.crackOverlay.visible = false;
+    }
+  }
+}
