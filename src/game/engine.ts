@@ -31,6 +31,7 @@ import {
   WorldSaveData,
 } from './types';
 import { createWaterMaterial } from './water';
+import { WaterPhysics } from './waterPhysics';
 import { chunkKey, VoxelWorld } from './world';
 
 interface ChunkVisual {
@@ -79,6 +80,7 @@ export class GameEngine {
   public readonly sky: SkySystem;
   public readonly particles: ParticleSystem;
   public readonly blenderProps: BlenderPropManager;
+  public readonly waterPhysics = new WaterPhysics();
 
   private readonly opaqueMat: THREE.MeshStandardMaterial;
   private readonly cutoutMat: THREE.MeshStandardMaterial;
@@ -382,6 +384,7 @@ export class GameEngine {
   ): void {
     this.clearWorldVisuals();
     this.entities.clear();
+    this.waterPhysics.clear();
 
     this.world = new VoxelWorld(seed, undefined, worldGen);
     this.inventory = new Inventory();
@@ -417,6 +420,7 @@ export class GameEngine {
   public loadSavedWorld(save: WorldSaveData): void {
     this.clearWorldVisuals();
     this.entities.clear();
+    this.waterPhysics.clear();
 
     const playMode: PlayMode = save.meta.playMode ?? 'survival';
     const difficulty: Difficulty = save.meta.difficulty ?? (playMode === 'hardcore' ? 'hard' : 'normal');
@@ -788,8 +792,9 @@ export class GameEngine {
       this.player.triggerSwing();
 
       if (this.world.setBlock(hit.x, hit.y, hit.z, BlockId.Air)) {
+        this.waterPhysics.notifyBlockChanged(this.world, hit.x, hit.y, hit.z);
         this.audio.playBreak(def.sound);
-        this.particles.spawnBlockBreak(hit.x, hit.y, hit.z, hit.blockId, 14);
+        this.particles.spawnBlockBreak(hit.x, hit.y, hit.z, hit.blockId, def.sound === 'wood' ? 18 : 14);
 
         if (this.currentWorldMeta.playMode !== 'creative') {
           const dropItem = def.drop === null ? null : def.drop !== undefined ? def.drop : hit.blockId;
@@ -861,6 +866,7 @@ export class GameEngine {
     if (existing !== BlockId.Air && existing !== BlockId.Water && existing !== BlockId.TallGrass) return;
 
     if (this.world.setBlock(tx, ty, tz, sel.item)) {
+      this.waterPhysics.notifyBlockChanged(this.world, tx, ty, tz);
       this.audio.playPlace(blockDef.sound);
       this.particles.spawnBlockPlace(tx, ty, tz, sel.item);
       this.player.triggerSwing();
@@ -1075,6 +1081,7 @@ export class GameEngine {
       );
 
       this.sky.update(dt, this.elapsed, this.player.pos, true);
+      this.waterPhysics.update(dt, this.world);
       const isUnderground = this.player.pos.y < 24;
       this.audio.updateAmbience(dt, !isNight, isUnderground, this.player.headUnderwater);
       this.streamChunks();
@@ -1117,6 +1124,24 @@ export class GameEngine {
     );
     this.particles.updateAmbient(dt, this.elapsed, focusPos, isDay, biome === 'forest' || biome === 'plains');
     this.particles.update(dt);
+
+    // Dynamic underwater depth fog, caustic distortion & rising air bubbles
+    const submerged = this.mode === 'playing' && this.player.headUnderwater;
+    if (submerged) {
+      const depth = Math.max(0, 28 - this.player.pos.y);
+      const shallowCol = new THREE.Color(0x1680a6);
+      const deepCol = new THREE.Color(0x062442);
+      this.fog.color.copy(shallowCol).lerp(deepCol, Math.min(1, depth / 14));
+      this.fog.density = 0.042 + Math.min(0.055, depth * 0.004);
+      if (Math.random() < 0.25) {
+        this.particles.spawnWaterBubble(this.player.pos.x, this.player.pos.y + 1.0, this.player.pos.z - 0.6);
+      }
+    } else {
+      const rdBlocks = Math.max(48, this.settings.renderDistance * CHUNK_SIZE);
+      this.fog.density = Math.max(0.0052, 1.0 / rdBlocks);
+    }
+    this.gradePass.uniforms.uUnderwater.value = submerged ? 1.0 : 0.0;
+    this.gradePass.uniforms.uTime.value = this.elapsed;
 
     // Update screen-space sun position & visibility for god-ray / lens glare shader
     this.sunProjVec.copy(this.camera.position).addScaledVector(this.sky.state.sunDirection, 120);

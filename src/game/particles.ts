@@ -165,6 +165,22 @@ export class ParticleSystem {
     }
   }
 
+  public spawnWaterBubble(x: number, y: number, z: number): void {
+    const mat = this.getMaterial(0xd4f4ff, true);
+    this.pushParticle(
+      this.geo,
+      mat,
+      x + (Math.random() - 0.5) * 0.9,
+      y,
+      z + (Math.random() - 0.5) * 0.9,
+      new THREE.Vector3((Math.random() - 0.5) * 0.35, 1.6 + Math.random() * 1.1, (Math.random() - 0.5) * 0.35),
+      1.6 + Math.random() * 0.8,
+      -0.8,
+      0.32 + Math.random() * 0.28,
+      new THREE.Vector3(1, 2, 1)
+    );
+  }
+
   public spawnTorchEmber(x: number, y: number, z: number): void {
     const isHot = Math.random() > 0.35;
     const mat = this.getMaterial(isHot ? 0xffb838 : 0xff5a1f, true);

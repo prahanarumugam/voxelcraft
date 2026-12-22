@@ -23,8 +23,8 @@ export class Inventory {
       s.count = 0;
       delete s.durability;
     });
-    this.slots[0] = { item: 'wood_pickaxe', count: 1, durability: 60 };
-    this.slots[1] = { item: 'wood_axe', count: 1, durability: 60 };
+    this.slots[0] = { item: 'diamond_axe', count: 1, durability: 600 };
+    this.slots[1] = { item: 'wood_pickaxe', count: 1, durability: 60 };
     this.slots[2] = { item: 'wood_sword', count: 1, durability: 60 };
     this.slots[3] = { item: BlockId.Planks, count: 24 };
     this.slots[4] = { item: BlockId.Cobblestone, count: 24 };
@@ -49,7 +49,7 @@ export class Inventory {
       BlockId.Leaves, BlockId.CraftingTable, BlockId.WoodDoor, BlockId.Gravel,
       BlockId.Clay, BlockId.CoalOre, BlockId.IronOre, BlockId.GoldOre, BlockId.DiamondOre,
       BlockId.FlowerRed, BlockId.FlowerYellow, BlockId.TallGrass, BlockId.Cactus,
-      'diamond_pickaxe', 'diamond_sword', 'iron_axe', 'apple', 'cooked_beef', 'wool',
+      'diamond_pickaxe', 'diamond_axe', 'gold_axe', 'diamond_sword', 'iron_axe', 'apple', 'cooked_beef', 'wool',
     ];
     palette.forEach((id, i) => {
       if (i >= INVENTORY_SIZE) return;

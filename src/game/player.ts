@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { getBlockDef, getItemDef, isBlockId } from './blocks';
 import { AudioEngine } from './audio';
 import { Inventory } from './inventory';
+import { buildToolMesh, buildVoxelAxe } from './toolModels';
 import {
   BlockId,
   PLAYER_EYE_HEIGHT,
@@ -43,7 +44,10 @@ export class PlayerController {
   // Held viewmodel
   public readonly handGroup = new THREE.Group();
   private readonly handMesh: THREE.Mesh;
+  private toolModel: THREE.Group | null = null;
+  private heldToolType: 'none' | 'axe' | 'pickaxe' | 'sword' = 'none';
   private swingTime = 0;
+  private idleTime = 0;
 
   // Keys
   private readonly keys: Set<string> = new Set();
@@ -117,19 +121,40 @@ export class PlayerController {
   public updateHeldVisual(inv: Inventory): void {
     const slot = inv.getSelected();
     const mat = this.handMesh.material as THREE.MeshLambertMaterial;
+
+    // Remove previous 3D tool model if present
+    if (this.toolModel) {
+      this.handGroup.remove(this.toolModel);
+      this.toolModel = null;
+    }
+
     if (!slot.item) {
+      this.heldToolType = 'none';
+      this.handMesh.visible = true;
       this.handMesh.scale.set(0.8, 1.2, 0.8);
       mat.color.setHex(0xdcb08a);
       return;
     }
+
     const def = getItemDef(slot.item);
-    if (def.isTool) {
-      this.handMesh.scale.set(0.32, 1.85, 0.32);
-      if (def.toolTier === 4) mat.color.setHex(0x22d3ee);
-      else if (def.toolTier === 3) mat.color.setHex(0xdbeafe);
-      else if (def.toolTier === 2) mat.color.setHex(0x9ca3af);
-      else mat.color.setHex(0xa36e3b);
-    } else if (isBlockId(slot.item)) {
+    if (def.isTool && def.toolType) {
+      // Mount our rich handcrafted multi-part 3D voxel tool model!
+      this.heldToolType = def.toolType;
+      this.handMesh.visible = false;
+      const model = slot.item === 'gold_axe'
+        ? buildVoxelAxe('gold')
+        : buildToolMesh(def.toolType, def.toolTier ?? 1);
+      this.toolModel = model;
+      // Natural first-person grip orientation (blade facing forward-left)
+      this.toolModel.rotation.set(0.08, -Math.PI * 0.42, 0.06);
+      this.toolModel.scale.setScalar(1.08);
+      this.handGroup.add(this.toolModel);
+      return;
+    }
+
+    this.heldToolType = 'none';
+    this.handMesh.visible = true;
+    if (isBlockId(slot.item)) {
       this.handMesh.scale.set(1.15, 0.9, 1.15);
       const b = slot.item;
       const map: Partial<Record<BlockId, number>> = {
@@ -429,18 +454,32 @@ export class PlayerController {
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.set(this.pitch, this.yaw, 0);
 
-    // Viewmodel swing animation
+    // Viewmodel idle breathing + unique tool swing animations
+    this.idleTime += dt;
+    const idleY = Math.sin(this.idleTime * 2.1) * 0.012;
+    const idleRot = Math.cos(this.idleTime * 1.4) * 0.018;
+    const basePos = this.heldToolType !== 'none' ? { x: 0.44, y: -0.36, z: -0.56 } : { x: 0.42, y: -0.34, z: -0.58 };
+
     if (this.swingTime > 0) {
       this.swingTime = Math.max(0, this.swingTime - dt);
       const t = 1 - this.swingTime / 0.24;
       const arc = Math.sin(t * Math.PI);
-      this.handGroup.rotation.x = -arc * 0.85;
-      this.handGroup.rotation.z = arc * 0.35;
-      this.handGroup.position.set(0.42 - arc * 0.14, -0.34 - arc * 0.06, -0.58 - arc * 0.1);
+      if (this.heldToolType === 'axe') {
+        // Wide heavy woodcutting chop arc!
+        this.handGroup.rotation.set(-arc * 1.15, arc * 0.42, arc * 0.55);
+        this.handGroup.position.set(basePos.x - arc * 0.22, basePos.y - arc * 0.1, basePos.z - arc * 0.14);
+      } else if (this.heldToolType === 'sword') {
+        // Diagonal sweeping slash
+        this.handGroup.rotation.set(-arc * 0.65, arc * 0.78, arc * 0.85);
+        this.handGroup.position.set(basePos.x - arc * 0.3, basePos.y - arc * 0.05, basePos.z - arc * 0.12);
+      } else {
+        // Crisp overhead pickaxe strike / hand swing
+        this.handGroup.rotation.set(-arc * 0.95, 0, arc * 0.25);
+        this.handGroup.position.set(basePos.x - arc * 0.12, basePos.y - arc * 0.08, basePos.z - arc * 0.1);
+      }
     } else {
-      this.handGroup.rotation.x = 0;
-      this.handGroup.rotation.z = 0;
-      this.handGroup.position.set(0.42, -0.34 + bobY * 0.5, -0.58);
+      this.handGroup.rotation.set(idleRot, 0, idleRot * 0.5);
+      this.handGroup.position.set(basePos.x, basePos.y + bobY * 0.5 + idleY, basePos.z);
     }
   }
 

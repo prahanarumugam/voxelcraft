@@ -10,6 +10,8 @@ export const CinematicGradeShader = {
     uContrast: { value: 1.07 },
     uVignetteStrength: { value: 0.28 },
     uExposureBoost: { value: 1.04 },
+    uUnderwater: { value: 0.0 },
+    uTime: { value: 0.0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -27,10 +29,18 @@ export const CinematicGradeShader = {
     uniform float uContrast;
     uniform float uVignetteStrength;
     uniform float uExposureBoost;
+    uniform float uUnderwater;
+    uniform float uTime;
     varying vec2 vUv;
 
     void main() {
-      vec3 col = texture2D(tDiffuse, vUv).rgb * uExposureBoost;
+      vec2 uv = vUv;
+      // Subtle underwater refraction wave distortion when submerged
+      if (uUnderwater > 0.01) {
+        uv.x += sin(uv.y * 18.0 + uTime * 2.6) * 0.0045 * uUnderwater;
+        uv.y += cos(uv.x * 16.0 + uTime * 2.1) * 0.0035 * uUnderwater;
+      }
+      vec3 col = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb * uExposureBoost;
 
       // Subtle screen-space radial god-ray / warm atmospheric glare when looking toward sun
       if (uSunVisibility > 0.01) {
@@ -61,6 +71,15 @@ export const CinematicGradeShader = {
       // Gentle contrast S-curve & saturation polish
       col = mix(vec3(luma), col, uSaturation);
       col = (col - 0.5) * uContrast + 0.5;
+
+      // Underwater turquoise-sapphire color grading & caustic sun shimmer
+      if (uUnderwater > 0.01) {
+        float c1 = sin(vUv.x * 26.0 + uTime * 2.2) * cos(vUv.y * 22.0 - uTime * 1.8);
+        float c2 = sin((vUv.x + vUv.y) * 34.0 - uTime * 2.9);
+        float caustic = smoothstep(0.35, 1.0, (c1 + c2) * 0.5 + 0.35) * smoothstep(0.15, 0.95, vUv.y);
+        col = mix(col, col * vec3(0.45, 0.92, 1.08), uUnderwater * 0.72);
+        col += vec3(0.16, 0.58, 0.72) * caustic * 0.22 * uUnderwater;
+      }
 
       // Delicate cinema edge vignette
       vec2 d = vUv - 0.5;

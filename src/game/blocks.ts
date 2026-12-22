@@ -172,6 +172,21 @@ export const BLOCKS: Record<BlockId, BlockDef> = {
     renderLayer: 'cutout', hardness: 1.2, sound: 'wood', preferredTool: 'axe',
     textures: { top: 'planks', bottom: 'planks', side: 'door' }, stackSize: 16, placeable: true,
   },
+  [BlockId.Kelp]: {
+    id: BlockId.Kelp, name: 'Sea Kelp', solid: false, opaque: false, transparent: true,
+    renderLayer: 'cutout', hardness: 0.1, sound: 'grass', isCross: true, drop: null,
+    textures: { top: 'kelp', bottom: 'kelp', side: 'kelp' }, stackSize: 64, placeable: true,
+  },
+  [BlockId.CoralPink]: {
+    id: BlockId.CoralPink, name: 'Pink Coral', solid: false, opaque: false, transparent: true,
+    renderLayer: 'cutout', hardness: 0.2, sound: 'stone', isCross: true,
+    textures: { top: 'coral_pink', bottom: 'coral_pink', side: 'coral_pink' }, stackSize: 64, placeable: true,
+  },
+  [BlockId.CoralBlue]: {
+    id: BlockId.CoralBlue, name: 'Azure Coral', solid: false, opaque: false, transparent: true,
+    renderLayer: 'cutout', hardness: 0.2, sound: 'stone', isCross: true,
+    textures: { top: 'coral_blue', bottom: 'coral_blue', side: 'coral_blue' }, stackSize: 64, placeable: true,
+  },
 };
 
 export function isBlockId(item: ItemId): item is BlockId {
@@ -218,6 +233,9 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   [BlockId.SnowGrass]: { id: BlockId.SnowGrass, name: 'Snowy Grass', stackSize: 64, blockId: BlockId.SnowGrass, iconKey: 'snow_grass_side' },
   [BlockId.Clay]: { id: BlockId.Clay, name: 'Clay', stackSize: 64, blockId: BlockId.Clay, iconKey: 'clay' },
   [BlockId.WoodDoor]: { id: BlockId.WoodDoor, name: 'Oak Door', stackSize: 16, blockId: BlockId.WoodDoor, iconKey: 'door' },
+  [BlockId.Kelp]: { id: BlockId.Kelp, name: 'Sea Kelp', stackSize: 64, blockId: BlockId.Kelp, iconKey: 'kelp' },
+  [BlockId.CoralPink]: { id: BlockId.CoralPink, name: 'Pink Coral', stackSize: 64, blockId: BlockId.CoralPink, iconKey: 'coral_pink' },
+  [BlockId.CoralBlue]: { id: BlockId.CoralBlue, name: 'Azure Coral', stackSize: 64, blockId: BlockId.CoralBlue, iconKey: 'coral_blue' },
 
   // Materials & Food
   stick: { id: 'stick', name: 'Stick', stackSize: 64, iconKey: 'item_stick' },
@@ -241,6 +259,8 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   wood_axe: { id: 'wood_axe', name: 'Wooden Axe', stackSize: 1, iconKey: 'tool_wood_axe', isTool: true, toolType: 'axe', toolTier: 1, mineSpeed: 2.2, attackDamage: 5, durability: 60 },
   stone_axe: { id: 'stone_axe', name: 'Stone Axe', stackSize: 1, iconKey: 'tool_stone_axe', isTool: true, toolType: 'axe', toolTier: 2, mineSpeed: 3.6, attackDamage: 6, durability: 132 },
   iron_axe: { id: 'iron_axe', name: 'Iron Axe', stackSize: 1, iconKey: 'tool_iron_axe', isTool: true, toolType: 'axe', toolTier: 3, mineSpeed: 5.2, attackDamage: 7, durability: 250 },
+  gold_axe: { id: 'gold_axe', name: 'Golden Axe', stackSize: 1, iconKey: 'tool_gold_axe', isTool: true, toolType: 'axe', toolTier: 3, mineSpeed: 6.4, attackDamage: 6, durability: 90 },
+  diamond_axe: { id: 'diamond_axe', name: 'Diamond Axe', stackSize: 1, iconKey: 'tool_diamond_axe', isTool: true, toolType: 'axe', toolTier: 4, mineSpeed: 8.0, attackDamage: 10, durability: 600 },
 
   wood_sword: { id: 'wood_sword', name: 'Wooden Sword', stackSize: 1, iconKey: 'tool_wood_sword', isTool: true, toolType: 'sword', toolTier: 1, mineSpeed: 1.4, attackDamage: 5, durability: 60 },
   stone_sword: { id: 'stone_sword', name: 'Stone Sword', stackSize: 1, iconKey: 'tool_stone_sword', isTool: true, toolType: 'sword', toolTier: 2, mineSpeed: 1.5, attackDamage: 7, durability: 132 },

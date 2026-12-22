@@ -435,6 +435,40 @@ const TILE_DRAWERS: Record<string, DrawFn> = {
     ctx.fillStyle = 'rgb(212,150,24)';
     ctx.fillRect(ox + 14, oy + 10, 4, 4);
   },
+  kelp: (ctx, ox, oy, s, rng) => {
+    ctx.clearRect(ox, oy, s, s);
+    for (let py = 0; py < s; py += 2) {
+      const sway = Math.round(Math.sin(py * 0.25) * 3);
+      ctx.fillStyle = rng() > 0.4 ? 'rgb(34,134,82)' : 'rgb(52,168,104)';
+      ctx.fillRect(ox + 14 + sway, oy + py, 4, 2);
+      if (rng() > 0.55) {
+        ctx.fillStyle = 'rgb(68,192,122)';
+        ctx.fillRect(ox + 10 + sway + (rng() > 0.5 ? 8 : 0), oy + py, 4, 2);
+      }
+    }
+  },
+  coral_pink: (ctx, ox, oy, s, rng) => {
+    ctx.clearRect(ox, oy, s, s);
+    const branches = [[14, 14, 4, 18], [8, 10, 4, 14], [20, 8, 4, 16], [10, 18, 12, 4]];
+    for (const [bx, by, bw, bh] of branches) {
+      ctx.fillStyle = rng() > 0.45 ? 'rgb(236,88,136)' : 'rgb(252,126,166)';
+      ctx.fillRect(ox + bx, oy + by, bw, bh);
+    }
+    ctx.fillStyle = 'rgb(255,186,210)';
+    ctx.fillRect(ox + 8, oy + 10, 4, 2);
+    ctx.fillRect(ox + 20, oy + 8, 4, 2);
+  },
+  coral_blue: (ctx, ox, oy, s, rng) => {
+    ctx.clearRect(ox, oy, s, s);
+    const branches = [[14, 12, 4, 20], [8, 8, 4, 16], [20, 10, 4, 14], [9, 16, 14, 4]];
+    for (const [bx, by, bw, bh] of branches) {
+      ctx.fillStyle = rng() > 0.45 ? 'rgb(34,158,218)' : 'rgb(76,204,242)';
+      ctx.fillRect(ox + bx, oy + by, bw, bh);
+    }
+    ctx.fillStyle = 'rgb(168,242,255)';
+    ctx.fillRect(ox + 8, oy + 8, 4, 2);
+    ctx.fillRect(ox + 14, oy + 12, 4, 2);
+  },
 };
 
 // Item / Tool 2D canvas icon drawers
@@ -541,6 +575,8 @@ function drawItemIcon(key: string): string {
     case 'tool_wood_axe': drawAxe('#a36e3b', '#c7935b'); break;
     case 'tool_stone_axe': drawAxe('#8a8f98', '#b7bcc4'); break;
     case 'tool_iron_axe': drawAxe('#cbd5e1', '#f8fafc'); break;
+    case 'tool_gold_axe': drawAxe('#f0b429', '#ffe478'); break;
+    case 'tool_diamond_axe': drawAxe('#26c6da', '#a5f3fc'); break;
     case 'tool_wood_sword': drawSword('#a36e3b', '#c7935b', '#7c4d25'); break;
     case 'tool_stone_sword': drawSword('#8a8f98', '#b7bcc4', '#7c4d25'); break;
     case 'tool_iron_sword': drawSword('#cbd5e1', '#f8fafc', '#eab308'); break;
@@ -655,7 +691,7 @@ export class TextureAtlas {
       'item_stick', 'item_coal', 'item_iron', 'item_gold', 'item_diamond', 'item_wool',
       'item_apple', 'item_beef', 'item_cooked_beef', 'item_pork', 'item_chicken',
       'tool_wood_pickaxe', 'tool_stone_pickaxe', 'tool_iron_pickaxe', 'tool_diamond_pickaxe',
-      'tool_wood_axe', 'tool_stone_axe', 'tool_iron_axe',
+      'tool_wood_axe', 'tool_stone_axe', 'tool_iron_axe', 'tool_gold_axe', 'tool_diamond_axe',
       'tool_wood_sword', 'tool_stone_sword', 'tool_iron_sword', 'tool_diamond_sword',
     ];
     for (const k of itemKeys) {

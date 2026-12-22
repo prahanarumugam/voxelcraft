@@ -50,6 +50,9 @@ export const enum BlockId {
   SnowGrass = 31,
   Clay = 32,
   WoodDoor = 33,
+  Kelp = 34,
+  CoralPink = 35,
+  CoralBlue = 36,
 }
 
 export type ItemId =
@@ -72,6 +75,8 @@ export type ItemId =
   | 'wood_axe'
   | 'stone_axe'
   | 'iron_axe'
+  | 'gold_axe'
+  | 'diamond_axe'
   | 'wood_sword'
   | 'stone_sword'
   | 'iron_sword'

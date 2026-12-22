@@ -90,6 +90,20 @@ export const RECIPES: CraftingRecipe[] = [
     result: { item: 'iron_axe', count: 1 },
   },
   {
+    id: 'gold_axe',
+    name: 'Golden Axe',
+    category: 'tools',
+    ingredients: [{ item: 'gold_ingot', count: 3 }, { item: 'stick', count: 2 }],
+    result: { item: 'gold_axe', count: 1 },
+  },
+  {
+    id: 'diamond_axe',
+    name: 'Diamond Axe',
+    category: 'tools',
+    ingredients: [{ item: 'diamond', count: 3 }, { item: 'stick', count: 2 }],
+    result: { item: 'diamond_axe', count: 1 },
+  },
+  {
     id: 'wood_sword',
     name: 'Wooden Sword',
     category: 'tools',

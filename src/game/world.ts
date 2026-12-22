@@ -218,12 +218,23 @@ export class VoxelWorld {
           chunk.set(lx, y, lz, id);
         }
 
-        // Fill water up to WATER_LEVEL
+        // Fill water up to WATER_LEVEL & scatter lush coral/kelp on deeper seabeds
         for (let y = height + 1; y <= WATER_LEVEL; y++) {
           if (y === WATER_LEVEL && biome === 'snow' && height < WATER_LEVEL - 1) {
             chunk.set(lx, y, lz, BlockId.Ice);
           } else {
             chunk.set(lx, y, lz, BlockId.Water);
+          }
+        }
+        if (height <= WATER_LEVEL - 3 && biome !== 'snow') {
+          const aquaRoll = coordHash(wx, wz, this.seed + 311);
+          if (aquaRoll > 0.9) {
+            const kelpH = Math.min(WATER_LEVEL - height - 1, 2 + Math.floor(coordHash(wx, wz, this.seed + 331) * 4));
+            for (let dy = 1; dy <= kelpH; dy++) {
+              chunk.set(lx, height + dy, lz, BlockId.Kelp);
+            }
+          } else if (aquaRoll < 0.045) {
+            chunk.set(lx, height + 1, lz, aquaRoll < 0.024 ? BlockId.CoralPink : BlockId.CoralBlue);
           }
         }
       }
