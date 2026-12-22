@@ -14,11 +14,14 @@ import {
 } from './types';
 import { VoxelWorld } from './world';
 
+export type CameraMode = 'first' | 'third_back' | 'third_front';
+
 export class PlayerController {
   public readonly pos = new THREE.Vector3(0, 42, 0);
   public readonly vel = new THREE.Vector3();
   public yaw = 0;
   public pitch = 0;
+  public cameraMode: CameraMode = 'first';
 
   public onGround = false;
   public inWater = false;
@@ -42,6 +45,14 @@ export class PlayerController {
   private fallStartY: number | null = null;
   private stepDist = 0;
   private bobPhase = 0;
+
+  // Third-person voxel character avatar
+  public readonly avatarGroup = new THREE.Group();
+  private readonly avHead: THREE.Mesh;
+  private readonly avArmL: THREE.Mesh;
+  private readonly avArmR: THREE.Mesh;
+  private readonly avLegL: THREE.Mesh;
+  private readonly avLegR: THREE.Mesh;
 
   // Held viewmodel
   public readonly handGroup = new THREE.Group();
@@ -110,7 +121,57 @@ export class PlayerController {
     camera.add(this.handGroup);
     scene.add(camera);
 
+    // Articulated 3D Voxel Explorer Avatar (visible in 3rd-person modes!)
+    const mk = (w: number, h: number, d: number, col: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, metalness: 0.05 })
+      );
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    };
+    const skin = 0xdcb08a;
+    const hair = 0x3b281c;
+    const tunic = 0x2c6e78;
+    const belt = 0xc69f59;
+    const pants = 0x2b303a;
+    const boots = 0x3b2a1e;
+
+    // Torso & belt
+    this.avatarGroup.add(mk(0.48, 0.64, 0.26, tunic, 0, 1.04, 0));
+    this.avatarGroup.add(mk(0.5, 0.08, 0.28, belt, 0, 0.78, 0));
+
+    // Head + hair + eyes
+    this.avHead = mk(0.44, 0.44, 0.44, skin, 0, 1.58, 0);
+    this.avHead.add(mk(0.46, 0.14, 0.46, hair, 0, 0.18, 0));
+    this.avHead.add(mk(0.46, 0.2, 0.1, hair, 0, 0.04, 0.19)); // back hair
+    this.avHead.add(mk(0.08, 0.06, 0.04, 0x1a1d24, -0.1, 0.02, -0.22)); // left eye
+    this.avHead.add(mk(0.08, 0.06, 0.04, 0x1a1d24, 0.1, 0.02, -0.22)); // right eye
+    this.avatarGroup.add(this.avHead);
+
+    // Arms & legs
+    this.avArmL = mk(0.19, 0.6, 0.19, skin, -0.34, 1.04, 0);
+    this.avArmL.add(mk(0.21, 0.28, 0.21, tunic, 0, 0.16, 0));
+    this.avArmR = mk(0.19, 0.6, 0.19, skin, 0.34, 1.04, 0);
+    this.avArmR.add(mk(0.21, 0.28, 0.21, tunic, 0, 0.16, 0));
+    this.avLegL = mk(0.22, 0.72, 0.22, pants, -0.12, 0.36, 0);
+    this.avLegL.add(mk(0.23, 0.18, 0.24, boots, 0, -0.27, -0.01));
+    this.avLegR = mk(0.22, 0.72, 0.22, pants, 0.12, 0.36, 0);
+    this.avLegR.add(mk(0.23, 0.18, 0.24, boots, 0, -0.27, -0.01));
+    this.avatarGroup.add(this.avArmL, this.avArmR, this.avLegL, this.avLegR);
+    this.avatarGroup.visible = false;
+    scene.add(this.avatarGroup);
+
     void this.preloadBlenderItems();
+  }
+
+  public cycleCameraMode(): CameraMode {
+    if (this.cameraMode === 'first') this.cameraMode = 'third_back';
+    else if (this.cameraMode === 'third_back') this.cameraMode = 'third_front';
+    else this.cameraMode = 'first';
+    return this.cameraMode;
   }
 
   public setAtlas(atlas: TextureAtlas): void {
@@ -555,13 +616,56 @@ export class PlayerController {
 
     const bobY = this.onGround ? Math.sin(this.bobPhase) * 0.045 : 0;
     const bobX = this.onGround ? Math.cos(this.bobPhase * 0.5) * 0.025 : 0;
-    this.camera.position.set(
-      this.pos.x + bobX,
-      this.pos.y + PLAYER_EYE_HEIGHT + bobY,
-      this.pos.z
-    );
-    this.camera.rotation.order = 'YXZ';
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
+    const eyePos = new THREE.Vector3(this.pos.x, this.pos.y + PLAYER_EYE_HEIGHT, this.pos.z);
+
+    if (this.cameraMode === 'first') {
+      this.avatarGroup.visible = false;
+      this.handGroup.visible = !this.noClip;
+      this.camera.position.set(eyePos.x + bobX, eyePos.y + bobY, eyePos.z);
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(this.pitch, this.yaw, 0);
+    } else {
+      // Smooth 3rd-person avatar & collision-safe orbit camera
+      this.handGroup.visible = false;
+      this.avatarGroup.visible = !this.noClip;
+      this.avatarGroup.position.copy(this.pos);
+      this.avatarGroup.rotation.y = this.yaw;
+      this.avHead.rotation.x = THREE.MathUtils.clamp(this.pitch, -0.7, 0.7);
+
+      const limbSwing = this.onGround && horizSpeed > 0.45 ? Math.sin(this.bobPhase) * 0.65 : 0;
+      this.avLegL.rotation.x = limbSwing;
+      this.avLegR.rotation.x = -limbSwing;
+      this.avArmL.rotation.x = -limbSwing * 0.85;
+      this.avArmR.rotation.x = this.swingTime > 0 ? -Math.sin((1 - this.swingTime / 0.24) * Math.PI) * 1.4 : limbSwing * 0.85;
+
+      const lookDir = this.getLookDirection();
+      const targetDist = 4.2;
+      const camDir = this.cameraMode === 'third_back' ? lookDir.clone().negate() : lookDir.clone();
+
+      // Ray-march camera back so it never clips inside walls or terrain
+      let safeDist = targetDist;
+      for (let d = 0.6; d <= targetDist; d += 0.3) {
+        const cx = eyePos.x + camDir.x * d;
+        const cy = eyePos.y + camDir.y * d + 0.3;
+        const cz = eyePos.z + camDir.z * d;
+        if (this.world.isSolid(cx, cy, cz)) {
+          safeDist = Math.max(0.55, d - 0.35);
+          break;
+        }
+      }
+
+      this.camera.position.set(
+        eyePos.x + camDir.x * safeDist,
+        eyePos.y + camDir.y * safeDist + 0.3,
+        eyePos.z + camDir.z * safeDist
+      );
+      this.camera.rotation.order = 'YXZ';
+      if (this.cameraMode === 'third_back') {
+        this.camera.rotation.set(this.pitch, this.yaw, 0);
+      } else {
+        this.camera.rotation.set(-this.pitch * 0.6, this.yaw + Math.PI, 0);
+      }
+    }
 
     // Viewmodel idle breathing + unique tool swing animations
     this.idleTime += dt;

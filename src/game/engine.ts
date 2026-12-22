@@ -953,6 +953,14 @@ export class GameEngine {
       return;
     }
 
+    if ((e.code === 'F5' || e.code === 'KeyV') && (this.mode === 'playing' || this.mode === 'spectator')) {
+      e.preventDefault();
+      const next = this.player.cycleCameraMode();
+      const label = next === 'first' ? 'First Person' : next === 'third_back' ? 'Third Person (Back)' : 'Third Person (Front)';
+      this.toast(`Camera: ${label}`);
+      return;
+    }
+
     if (e.code === 'KeyF' && this.mode === 'playing' && this.player.allowFlight) {
       this.player.flying = !this.player.flying;
       this.player.vel.y = 0;
@@ -1041,6 +1049,7 @@ export class GameEngine {
     if (this.mode === 'menu') {
       // Cinematic orbit over the actual generated 3D voxel world!
       this.player.handGroup.visible = false;
+      this.player.avatarGroup.visible = false;
       this.player.outlineBox.visible = false;
       this.player.crackOverlay.visible = false;
       this.menuAngle += dt * 0.085;

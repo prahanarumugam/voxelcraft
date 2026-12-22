@@ -233,6 +233,7 @@ export class UIController {
           <div class="pause-hint">Press ESC to return to world</div>
           <div class="pause-keys">
             <span><kbd>WASD</kbd> Move</span>
+            <span><kbd>V / F5</kbd> Camera</span>
             <span><kbd>E</kbd> Inventory</span>
             <span><kbd>/</kbd> Cheats</span>
             <span><kbd>F</kbd> Flight</span>
@@ -621,6 +622,7 @@ export class UIController {
           <div class="ctrl-item"><span>Sprint</span><kbd>SHIFT</kbd></div>
           <div class="ctrl-item"><span>Toggle Flight (Creative)</span><kbd>F / 2×SPACE</kbd></div>
           <div class="ctrl-item"><span>Descend (Flight)</span><kbd>C / CTRL</kbd></div>
+          <div class="ctrl-item"><span>1st / 3rd Person</span><kbd>V / F5</kbd></div>
           <div class="ctrl-item"><span>Inventory / Craft</span><kbd>E</kbd></div>
         </div>
       `;
