@@ -213,15 +213,29 @@ export class UIController {
         </div>
       </div>
 
-      <!-- Pause Menu -->
-      <div class="overlay dim hidden" id="pause-screen">
-        <div class="surface modal-card" style="width:min(380px,90vw);text-align:center;">
-          <div class="modal-title" style="margin-bottom:20px;justify-content:center;">Paused</div>
-          <div style="display:flex;flex-direction:column;gap:9px;">
-            <button class="btn accent" id="btn-resume">Resume</button>
-            <button class="btn" id="btn-pause-settings">Settings</button>
-            <button class="btn" id="btn-save-quit">Save & Quit</button>
-            <button class="btn danger" id="btn-return-menu">Main Menu</button>
+      <!-- Handcrafted Asymmetrical Pause / Exit Screen -->
+      <div class="pause-screen hidden" id="pause-screen">
+        <div class="pause-header">
+          <div class="pause-eyebrow">Session Suspended</div>
+          <div class="pause-title">PAUSED</div>
+          <div class="pause-rule"></div>
+          <div class="pause-world-meta" id="pause-world-meta">Frontier Valley • Survival • Day 1</div>
+        </div>
+
+        <nav class="nav-rail">
+          <button class="nav-item primary" id="btn-resume">Resume</button>
+          <button class="nav-item" id="btn-pause-settings">Settings</button>
+          <button class="nav-item" id="btn-save-quit">Save & Quit</button>
+          <button class="nav-item muted" id="btn-return-menu">Exit to Main Menu</button>
+        </nav>
+
+        <div class="pause-footer">
+          <div class="pause-hint">Press ESC to return to world</div>
+          <div class="pause-keys">
+            <span><kbd>WASD</kbd> Move</span>
+            <span><kbd>E</kbd> Inventory</span>
+            <span><kbd>/</kbd> Cheats</span>
+            <span><kbd>F</kbd> Flight</span>
           </div>
         </div>
       </div>
@@ -999,6 +1013,12 @@ export class UIController {
 
     if (snap.mode === 'dead') {
       this.renderDeathContent(snap.playMode === 'hardcore');
+    }
+
+    if (snap.mode === 'paused') {
+      const pmLabel = this.engine.currentWorldMeta.playMode.toUpperCase();
+      const metaEl = this.elPause.querySelector('#pause-world-meta');
+      if (metaEl) metaEl.textContent = `${this.engine.currentWorldMeta.name} • ${pmLabel} • Day ${snap.dayCount}`;
     }
 
     this.elUnderwater.style.opacity = snap.underwater && snap.mode === 'playing' ? '1' : '0';

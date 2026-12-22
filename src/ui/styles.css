@@ -91,6 +91,87 @@ html, body {
   backdrop-filter: blur(8px);
 }
 
+/* =================== ASYMMETRICAL PAUSE / EXIT SCREEN =================== */
+.pause-screen {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 58px 68px 40px;
+  background:
+    linear-gradient(96deg, rgba(9, 10, 13, 0.92) 0%, rgba(9, 10, 13, 0.72) 34%, rgba(9, 10, 13, 0.25) 70%, rgba(9, 10, 13, 0.42) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: screenIn 0.22s ease;
+}
+
+.pause-header {
+  max-width: 420px;
+}
+
+.pause-eyebrow {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 10px;
+}
+
+.pause-title {
+  font-size: clamp(34px, 4.5vw, 52px);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1;
+  color: #f4f1ea;
+}
+
+.pause-rule {
+  width: 58px;
+  height: 2px;
+  background: var(--gold);
+  margin: 16px 0 12px;
+}
+
+.pause-world-meta {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+
+.pause-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+}
+
+.pause-hint {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(236, 234, 228, 0.48);
+}
+
+.pause-keys {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pause-keys kbd {
+  color: var(--gold-soft);
+  font-family: var(--mono);
+  font-weight: 700;
+  margin-right: 4px;
+}
+
 /* Sharp handcrafted panel */
 .surface {
   background: var(--bg-surface);

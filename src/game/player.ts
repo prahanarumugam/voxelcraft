@@ -119,7 +119,7 @@ export class PlayerController {
   }
 
   private async preloadBlenderItems(): Promise<void> {
-    const names = ['apple', 'steak', 'torch', 'diamond', 'ingot', 'coal', 'stick'];
+    const names = ['apple', 'steak', 'torch', 'diamond', 'ingot', 'coal', 'stick', 'wool'];
     await Promise.all(
       names.map(
         (n) =>
@@ -230,7 +230,8 @@ export class PlayerController {
       slot.item === 'diamond' ? 'diamond' :
       slot.item === 'iron_ingot' || slot.item === 'gold_ingot' ? 'ingot' :
       slot.item === 'coal' ? 'coal' :
-      slot.item === 'stick' ? 'stick' : null;
+      slot.item === 'stick' ? 'stick' :
+      slot.item === 'wool' ? 'wool' : null;
 
     if (glbKey && this.itemTemplates.has(glbKey)) {
       this.heldToolType = 'none';

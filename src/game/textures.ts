@@ -541,8 +541,20 @@ function drawItemIcon(key: string): string {
       ctx.fillStyle = '#22d3ee'; ctx.fillRect(16, 14, 6, 6);
       break;
     case 'item_wool':
-      ctx.fillStyle = '#eef2f6'; ctx.fillRect(6, 7, 20, 18);
-      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(6, 21, 20, 4); ctx.fillRect(18, 12, 8, 8);
+      // Rich fluffy woven cream-white wool bundle with knit folds & twine wrap
+      ctx.fillStyle = '#c8bfb0'; ctx.fillRect(5, 8, 22, 18); ctx.fillRect(8, 5, 16, 23);
+      ctx.fillStyle = '#e8e2d6'; ctx.fillRect(6, 7, 20, 16); ctx.fillRect(9, 5, 14, 19);
+      ctx.fillStyle = '#f8f5ee';
+      // Puffy wool tufts & highlights
+      ctx.fillRect(7, 7, 7, 6); ctx.fillRect(16, 6, 8, 6);
+      ctx.fillRect(9, 13, 8, 6); ctx.fillRect(18, 12, 6, 5);
+      // Soft woven shade seams
+      ctx.fillStyle = '#b4aa9a';
+      ctx.fillRect(6, 21, 20, 2); ctx.fillRect(13, 9, 2, 10);
+      ctx.fillRect(8, 13, 5, 2); ctx.fillRect(19, 17, 6, 2);
+      // Cozy rustic twine tie across center
+      ctx.fillStyle = '#8b623c'; ctx.fillRect(14, 5, 3, 22);
+      ctx.fillStyle = '#b08256'; ctx.fillRect(15, 5, 1, 22);
       break;
     case 'item_apple':
       ctx.fillStyle = '#dc2626'; ctx.fillRect(7, 9, 18, 16); ctx.fillRect(10, 7, 12, 20);
