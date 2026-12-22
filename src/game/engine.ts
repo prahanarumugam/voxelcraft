@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AudioEngine } from './audio';
+import { BlenderPropManager } from './blenderAssets';
 import { getBlockDef, getItemDef, isBlockId } from './blocks';
 import { EntityManager } from './entities';
 import { Inventory } from './inventory';
@@ -73,6 +74,7 @@ export class GameEngine {
   public readonly audio: AudioEngine;
   public readonly sky: SkySystem;
   public readonly particles: ParticleSystem;
+  public readonly blenderProps: BlenderPropManager;
 
   private readonly opaqueMat: THREE.MeshStandardMaterial;
   private readonly cutoutMat: THREE.MeshStandardMaterial;
@@ -202,6 +204,7 @@ export class GameEngine {
 
     this.sky = new SkySystem(this.scene, this.fog);
     this.particles = new ParticleSystem(this.scene);
+    this.blenderProps = new BlenderPropManager(this.scene);
 
     const defaultSeed = 420819;
     this.world = new VoxelWorld(defaultSeed);
@@ -216,6 +219,7 @@ export class GameEngine {
     this.applySettings(this.settings);
     this.primeInitialChunks(Math.min(4, this.settings.renderDistance));
     this.entities.spawnInitialWildlife(this.player.pos);
+    this.blenderProps.populateAround(this.world, this.player.pos);
 
     this.bindEvents();
     this.lastTime = performance.now();
@@ -369,6 +373,7 @@ export class GameEngine {
     }
     this.primeInitialChunks(Math.min(4, this.settings.renderDistance));
     this.entities.spawnInitialWildlife(this.player.pos);
+    this.blenderProps.populateAround(this.world, this.player.pos);
 
     this.invChangeCallback?.();
     this.enterPlayMode();
@@ -406,6 +411,7 @@ export class GameEngine {
 
     this.primeInitialChunks(Math.min(4, this.settings.renderDistance));
     this.entities.spawnInitialWildlife(this.player.pos);
+    this.blenderProps.populateAround(this.world, this.player.pos);
 
     this.invChangeCallback?.();
     if (this.currentWorldMeta.playMode === 'hardcore' && this.currentWorldMeta.hardcoreDead) {
@@ -1071,6 +1077,7 @@ export class GameEngine {
     const focusPos = this.mode === 'menu' ? this.camera.position : this.player.pos;
     const isDay = this.sky.state.dayFactor >= 0.28;
     const biome = this.world.getBiome(focusPos.x, focusPos.z);
+    this.blenderProps.update(this.elapsed, 1 - this.sky.state.dayFactor);
     this.particles.updateAmbient(dt, this.elapsed, focusPos, isDay, biome === 'forest' || biome === 'plains');
     this.particles.update(dt);
 
@@ -1124,6 +1131,7 @@ export class GameEngine {
     window.removeEventListener('contextmenu', this.handleContextMenu);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.clearWorldVisuals();
+    this.blenderProps.dispose();
     this.atlas.dispose();
     this.audio.dispose();
     this.renderer.dispose();
