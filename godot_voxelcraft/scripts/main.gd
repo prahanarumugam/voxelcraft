@@ -53,12 +53,14 @@ func _ready() -> void:
 func _setup_materials() -> void:
 	opaque_mat = StandardMaterial3D.new()
 	opaque_mat.vertex_color_use_as_albedo = true
+	opaque_mat.vertex_color_is_srgb = true
 	opaque_mat.roughness = 0.88
 	opaque_mat.metallic = 0.02
 	opaque_mat.emission_enabled = false
 
 	cutout_mat = StandardMaterial3D.new()
 	cutout_mat.vertex_color_use_as_albedo = true
+	cutout_mat.vertex_color_is_srgb = true
 	cutout_mat.roughness = 0.82
 	cutout_mat.metallic = 0.0
 	cutout_mat.emission_enabled = false
@@ -72,12 +74,12 @@ func _setup_environment() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	var psky := ProceduralSkyMaterial.new()
-	psky.sky_top_color = Color(0.24, 0.50, 0.82)
-	psky.sky_horizon_color = Color(0.76, 0.84, 0.92)
-	psky.ground_horizon_color = Color(0.62, 0.67, 0.72)
-	psky.ground_bottom_color = Color(0.20, 0.24, 0.19)
-	psky.sun_angle_max = 18.0
-	psky.sun_curve = 0.15
+	psky.sky_top_color = Color(0.14, 0.36, 0.72)
+	psky.sky_horizon_color = Color(0.62, 0.76, 0.90)
+	psky.ground_horizon_color = Color(0.45, 0.52, 0.58)
+	psky.ground_bottom_color = Color(0.14, 0.18, 0.13)
+	psky.sun_angle_max = 12.0
+	psky.sun_curve = 0.12
 	sky.sky_material = psky
 
 	env.background_mode = Environment.BG_SKY
@@ -85,37 +87,34 @@ func _setup_environment() -> void:
 
 	# Balanced sky ambient light so shadows are cool slate-blue, NEVER pitch black
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.72
-	env.ambient_light_color = Color(0.68, 0.78, 0.90)
-	env.ambient_light_energy = 0.62
+	env.ambient_light_sky_contribution = 0.55
+	env.ambient_light_color = Color(0.55, 0.66, 0.80)
+	env.ambient_light_energy = 0.38
 
 	# Clean ACES tonemapping — zero whiteout overexposure
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96
+	env.tonemap_exposure = 0.92
 
-	# Tightly capped glow (only true HDR bright sources bloom, never sunlit terrain!)
-	env.glow_enabled = true
-	env.glow_hdr_threshold = 1.45
-	env.glow_intensity = 0.14
-	env.glow_strength = 0.55
-	env.glow_bloom = 0.03
+	# Disable bloom wash entirely for crisp daylight voxel terrain
+	env.glow_enabled = false
 
-	# Lightweight soft SSAO & standard distance fog (SDFGI/SSIL/VolumetricFog disabled for smooth laptop FPS)
+	# Lightweight soft SSAO & standard distance fog
 	env.ssao_enabled = true
-	env.ssao_radius = 0.85
-	env.ssao_intensity = 0.85
+	env.ssao_radius = 0.75
+	env.ssao_intensity = 0.8
 	env.ssil_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
 
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.74, 0.83, 0.92)
-	env.fog_density = 0.0042
+	env.fog_light_color = Color(0.62, 0.76, 0.90)
+	env.fog_density = 0.0018
+	env.fog_aerial_perspective = 0.0
 
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.08
+	env.adjustment_brightness = 0.98
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.14
 
 	we.environment = env
 	add_child(we)
@@ -392,7 +391,7 @@ func _process(dt: float) -> void:
 	var elev := sin(ang)
 	sun.rotation = Vector3(-elev * 1.1 - 0.35, cos(ang) * 0.9, 0.0)
 	sun.light_energy = clampf(elev * 1.2 + 0.32, 0.22, 1.32)
-	env.ambient_light_energy = clampf(elev * 0.5 + 0.38, 0.28, 0.68)
+	env.ambient_light_energy = clampf(elev * 0.22 + 0.28, 0.22, 0.42)
 	water_mat.set_shader_parameter("sun_dir", Vector3(cos(ang), maxf(0.15, elev), 0.35).normalized())
 
 	if state == "playing":
