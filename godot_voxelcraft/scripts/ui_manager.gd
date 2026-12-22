@@ -170,34 +170,97 @@ func _get_item_icon(item_id: String) -> ImageTexture:
 	icon_cache[item_id] = tex
 	return tex
 
+func _make_nav_btn(txt: String, cb: Callable, primary: bool = false, muted: bool = false) -> Button:
+	var b := Button.new()
+	b.text = ("  ▸  " if primary else "     ") + txt
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(280, 44 if primary else 38)
+	var empty := StyleBoxEmpty.new()
+	var hov := StyleBoxFlat.new()
+	hov.bg_color = Color(0.83, 0.69, 0.22, 0.14)
+	hov.border_color = GOLD
+	hov.border_width_left = 3
+	hov.content_margin_left = 8
+	b.add_theme_stylebox_override("normal", empty)
+	b.add_theme_stylebox_override("focus", empty)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", hov)
+	b.add_theme_font_size_override("font_size", 22 if primary else (14 if muted else 18))
+	b.add_theme_color_override("font_color", GOLD if primary else (TEXT_MUTED if muted else TEXT_MAIN))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.pressed.connect(cb)
+	return b
+
 func _build_menu() -> void:
 	menu_root = Control.new()
 	menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(menu_root)
 
-	var p := _make_panel(Vector2(56, 56), Vector2(316, 420), 24)
-	menu_root.add_child(p)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 11)
-	p.add_child(vb)
+	# Atmospheric left-edge gradient backdrop (NO boxy rectangle — full open 3D world!)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.04, 0.05, 0.06, 0.88), Color(0.04, 0.05, 0.06, 0.52), Color(0.04, 0.05, 0.06, 0.0)])
+	grad.offsets = PackedFloat32Array([0.0, 0.34, 0.68])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0, 0.5)
+	gtex.fill_to = Vector2(1, 0.5)
+	var bg := TextureRect.new()
+	bg.texture = gtex
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menu_root.add_child(bg)
+
+	# Upper-left engraved brand wordmark
+	var brand := VBoxContainer.new()
+	brand.position = Vector2(64, 56)
+	brand.add_theme_constant_override("separation", 6)
+	menu_root.add_child(brand)
 
 	var eye := Label.new()
-	eye.text = "NATIVE GODOT 4 • SANDBOX"
+	eye.text = "SANDBOX SURVIVAL"
 	eye.add_theme_color_override("font_color", GOLD)
 	eye.add_theme_font_size_override("font_size", 11)
-	vb.add_child(eye)
+	brand.add_child(eye)
 
 	var title := Label.new()
 	title.text = "VOXELCRAFT"
-	title.add_theme_font_size_override("font_size", 36)
-	vb.add_child(title)
+	title.add_theme_font_size_override("font_size", 54)
+	title.add_theme_color_override("font_color", Color("#F4F1EA"))
+	brand.add_child(title)
 
-	vb.add_child(_make_btn("PLAY", func(): game.call("set_game_state", "playing"), true))
-	vb.add_child(_make_btn("GAME MODES", func(): _show_only(modes_root)))
-	vb.add_child(_make_btn("NEW SURVIVAL", func(): game.call("start_world", "Timber Ridge", randi(), "survival", "standard", true)))
-	vb.add_child(_make_btn("NEW CREATIVE", func(): game.call("start_world", "Architect Realm", randi(), "creative", "flat", true)))
-	vb.add_child(_make_btn("NEW HARDCORE", func(): game.call("start_world", "Iron Trial", randi(), "hardcore", "amplified", true)))
-	vb.add_child(_make_btn("QUIT", func(): get_tree().quit()))
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(72, 2)
+	rule.color = GOLD
+	brand.add_child(rule)
+
+	var sub := Label.new()
+	sub.text = "EXPLORE  •  BUILD  •  ENDURE"
+	sub.add_theme_color_override("font_color", TEXT_MUTED)
+	sub.add_theme_font_size_override("font_size", 12)
+	brand.add_child(sub)
+
+	# Sleek borderless left navigation rail
+	var rail := VBoxContainer.new()
+	rail.position = Vector2(64, 240)
+	rail.add_theme_constant_override("separation", 4)
+	menu_root.add_child(rail)
+
+	rail.add_child(_make_nav_btn("PLAY", func(): game.call("set_game_state", "playing"), true))
+	rail.add_child(_make_nav_btn("GAME MODES", func(): _show_only(modes_root)))
+	rail.add_child(_make_nav_btn("NEW SURVIVAL", func(): game.call("start_world", "Timber Ridge", randi(), "survival", "standard", true)))
+	rail.add_child(_make_nav_btn("NEW CREATIVE", func(): game.call("start_world", "Architect Realm", randi(), "creative", "flat", true)))
+	rail.add_child(_make_nav_btn("NEW HARDCORE", func(): game.call("start_world", "Iron Trial", randi(), "hardcore", "amplified", true)))
+	rail.add_child(_make_nav_btn("QUIT", func(): get_tree().quit(), false, true))
+
+	# Bottom-left build stamp
+	var ver := Label.new()
+	ver.text = "VOXELCRAFT • NATIVE GODOT 4.8 • F1 / T / / CHEATS"
+	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	ver.offset_left = 64
+	ver.offset_top = -38
+	ver.add_theme_color_override("font_color", Color(1, 1, 1, 0.45))
+	ver.add_theme_font_size_override("font_size", 11)
+	menu_root.add_child(ver)
 
 func _build_modes() -> void:
 	modes_root = Control.new()
@@ -252,24 +315,49 @@ func _build_pause() -> void:
 	pause_root.visible = false
 	add_child(pause_root)
 
-	var p := _make_panel(Vector2(56, 80), Vector2(300, 300), 24)
-	pause_root.add_child(p)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	p.add_child(vb)
+	var grad := Gradient.new()
+	grad.colors = PackedColorArray([Color(0.04, 0.05, 0.06, 0.90), Color(0.04, 0.05, 0.06, 0.55), Color(0.04, 0.05, 0.06, 0.15)])
+	grad.offsets = PackedFloat32Array([0.0, 0.35, 0.72])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0, 0.5)
+	gtex.fill_to = Vector2(1, 0.5)
+	var bg := TextureRect.new()
+	bg.texture = gtex
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_root.add_child(bg)
 
+	var hdr := VBoxContainer.new()
+	hdr.position = Vector2(64, 72)
+	hdr.add_theme_constant_override("separation", 6)
+	pause_root.add_child(hdr)
+	var eye := Label.new()
+	eye.text = "SESSION SUSPENDED"
+	eye.add_theme_color_override("font_color", GOLD)
+	eye.add_theme_font_size_override("font_size", 11)
+	hdr.add_child(eye)
 	var t := Label.new()
 	t.text = "PAUSED"
-	t.add_theme_font_size_override("font_size", 30)
-	t.add_theme_color_override("font_color", GOLD)
-	vb.add_child(t)
+	t.add_theme_font_size_override("font_size", 46)
+	t.add_theme_color_override("font_color", Color("#F4F1EA"))
+	hdr.add_child(t)
+	var rule := ColorRect.new()
+	rule.custom_minimum_size = Vector2(58, 2)
+	rule.color = GOLD
+	hdr.add_child(rule)
 
-	vb.add_child(_make_btn("RESUME", func(): game.call("set_game_state", "playing"), true))
-	vb.add_child(_make_btn("SAVE & QUIT", func():
+	var rail := VBoxContainer.new()
+	rail.position = Vector2(64, 210)
+	rail.add_theme_constant_override("separation", 6)
+	pause_root.add_child(rail)
+	rail.add_child(_make_nav_btn("RESUME", func(): game.call("set_game_state", "playing"), true))
+	rail.add_child(_make_nav_btn("CHEATS / CONSOLE", func(): game.call("set_game_state", "console")))
+	rail.add_child(_make_nav_btn("SAVE & QUIT", func():
 		game.world.save_to_disk(game.world_meta["id"], game.world_meta)
 		game.call("set_game_state", "menu")
 	))
-	vb.add_child(_make_btn("MAIN MENU", func(): game.call("set_game_state", "menu")))
+	rail.add_child(_make_nav_btn("EXIT TO MAIN MENU", func(): game.call("set_game_state", "menu"), false, true))
 
 func _build_hud() -> void:
 	hud_root = Control.new()
@@ -442,12 +530,12 @@ func _build_console() -> void:
 	vb.add_theme_constant_override("separation", 8)
 	p.add_child(vb)
 	console_out = Label.new()
-	console_out.text = "Cheat Console (F1) — Gameplay keys locked while typing • Enter to run"
+	console_out.text = "Cheat Console (F1 / T / /) — Enter to run • Esc to resume"
 	console_out.add_theme_color_override("font_color", GOLD)
 	console_out.add_theme_font_size_override("font_size", 12)
 	vb.add_child(console_out)
 	console_input = LineEdit.new()
-	console_input.placeholder_text = "/gamemode creative | /time set day | /fly | /heal | /tp x y z"
+	console_input.placeholder_text = "/gamemode creative | /give diamond_axe | /time set day | /fly | /heal"
 	console_input.text_submitted.connect(func(txt: String):
 		console_out.text = str(game.call("execute_cheat", txt))
 		console_input.text = ""

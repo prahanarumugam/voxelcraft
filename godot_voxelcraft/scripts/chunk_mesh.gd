@@ -108,8 +108,8 @@ static func build_chunk_arrays(world: WorldData, cpos: Vector2i) -> Dictionary:
 							aos[ci] = _vertex_ao(world, wx + d.x, y + d.y, wz + d.z, u_ax, v_ax, su, sv)
 
 					var pts := [p0, p1, p2, p3]
-					# Consistent CCW outward-facing winding with AO diagonal flip
-					var tris := [0, 1, 2, 0, 2, 3] if (aos[0] + aos[2] > aos[1] + aos[3]) else [1, 2, 3, 1, 3, 0]
+					# Godot 4 uses CLOCKWISE front-face winding! (Reversing CCW fixes inside-out / black culled terrain!)
+					var tris := [0, 2, 1, 0, 3, 2] if (aos[0] + aos[2] > aos[1] + aos[3]) else [1, 3, 2, 1, 0, 3]
 					for ti in tris:
 						var ao: float = aos[ti]
 						var vc := Color(col.r * ao, col.g * ao, col.b * ao, col.a)

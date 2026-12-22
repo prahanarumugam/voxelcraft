@@ -305,6 +305,10 @@ func _on_player_died() -> void:
 
 func set_game_state(next: String) -> void:
 	state = next
+	if player and player.hand_pivot:
+		player.hand_pivot.visible = (state == "playing" and player.camera_mode == 0 and not player.spectator)
+	if player and player.avatar:
+		player.avatar.visible = (state == "playing" and player.camera_mode != 0 and not player.spectator)
 	if state == "playing":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	else:
@@ -353,7 +357,28 @@ func execute_cheat(cmd_raw: String) -> String:
 			if parts.size() >= 4:
 				player.global_position = Vector3(float(parts[1]), float(parts[2]), float(parts[3]))
 				return "Teleported!"
-	return "Commands: /gamemode creative|survival|hardcore, /time set day|sunset|night, /fly, /heal, /tp x y z"
+		"give":
+			if parts.size() >= 2:
+				var item_name := parts[1].to_lower()
+				var count := int(parts[2]) if parts.size() >= 3 else 1
+				var slot_id := item_name
+				if item_name == "planks": slot_id = str(BlockRegistry.BlockId.PLANKS)
+				elif item_name == "stone": slot_id = str(BlockRegistry.BlockId.STONE)
+				elif item_name == "glass": slot_id = str(BlockRegistry.BlockId.GLASS)
+				elif item_name == "bricks": slot_id = str(BlockRegistry.BlockId.BRICKS)
+				elif item_name == "wood": slot_id = str(BlockRegistry.BlockId.WOOD)
+				elif item_name == "sand": slot_id = str(BlockRegistry.BlockId.SAND)
+				player.inventory[player.selected_slot] = {"id": slot_id, "count": clampi(count, 1, 64)}
+				player.update_held_visual()
+				return "Gave %dx %s" % [count, item_name]
+		"clear":
+			for i in range(player.inventory.size()):
+				player.inventory[i] = {"id": "", "count": 0}
+			player.update_held_visual()
+			return "Cleared inventory"
+		"help":
+			return "/gamemode creative|survival|hardcore • /time set day|sunset|night • /give <item> [n] • /fly • /heal • /tp x y z • /clear"
+	return "Commands: /gamemode, /time set day|sunset|night, /give <item> [n], /fly, /heal, /tp x y z, /clear"
 
 func _input(ev: InputEvent) -> void:
 	# Always allow F11 fullscreen and F3 debug
@@ -365,14 +390,16 @@ func _input(ev: InputEvent) -> void:
 		ui.call("toggle_debug")
 		return
 
-	# When F1 console is open, ONLY allow Esc to close it — block WASD, 1-9, E, V, F!
+	# When F1 / / / T console is open, ONLY allow Esc to close it — block WASD, 1-9, E, V, F!
 	if state == "console":
 		if ev.is_action_pressed("pause"):
 			set_game_state("playing")
 		return
 
-	if ev.is_action_pressed("toggle_console") and state == "playing":
+	var open_chat := ev.is_action_pressed("toggle_console") or (ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_SLASH or ev.keycode == KEY_T))
+	if open_chat and state == "playing":
 		set_game_state("console")
+		get_viewport().set_input_as_handled()
 	elif ev.is_action_pressed("toggle_inventory") and state in ["playing", "inventory"]:
 		set_game_state("inventory" if state == "playing" else "playing")
 	elif ev.is_action_pressed("pause") and state != "menu":
@@ -407,6 +434,8 @@ func _process(dt: float) -> void:
 			for c in dirty:
 				_rebuild_chunk(c)
 	elif state == "menu":
-		var orbit := Time.get_ticks_msec() * 0.00016
-		player.camera.global_position = Vector3(cos(orbit) * 28.0, 42.0, sin(orbit) * 28.0)
-		player.camera.look_at(Vector3(0, 24, 0), Vector3.UP)
+		player.hand_pivot.visible = false
+		player.avatar.visible = false
+		var orbit := Time.get_ticks_msec() * 0.00014
+		player.camera.global_position = Vector3(cos(orbit) * 32.0, 40.0, sin(orbit) * 32.0)
+		player.camera.look_at(Vector3(0, 25, 0), Vector3.UP)
