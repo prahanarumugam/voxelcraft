@@ -174,7 +174,14 @@ func _build_hud() -> void:
 	debug_label.visible = false
 	hud_root.add_child(debug_label)
 
-	var bottom := _make_panel(Vector2(380, 578), Vector2(520, 120))
+	var bottom := _make_panel(Vector2.ZERO, Vector2(560, 108))
+	bottom.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_left = -280
+	bottom.offset_right = 280
+	bottom.offset_top = -126
+	bottom.offset_bottom = -18
 	hud_root.add_child(bottom)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)

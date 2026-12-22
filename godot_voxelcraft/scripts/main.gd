@@ -41,29 +41,72 @@ func _setup_environment() -> void:
 	env = Environment.new()
 	var sky := Sky.new()
 	var psky := ProceduralSkyMaterial.new()
-	psky.sky_top_color = Color(0.32, 0.51, 0.74)
-	psky.sky_horizon_color = Color(0.86, 0.91, 0.95)
-	psky.ground_horizon_color = Color(0.68, 0.74, 0.78)
+	# Vibrant Fortnite-meets-Realistic golden-hour sky!
+	psky.sky_top_color = Color(0.18, 0.48, 0.88)
+	psky.sky_horizon_color = Color(0.95, 0.88, 0.78)
+	psky.ground_horizon_color = Color(0.76, 0.74, 0.68)
+	psky.ground_bottom_color = Color(0.18, 0.22, 0.16)
+	psky.sun_angle_max = 35.0
+	psky.sun_curve = 0.08
 	sky.sky_material = psky
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.12
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.18
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.05
+	env.glow_bloom = 0.22
+	env.glow_hdr_threshold = 0.85
 	env.ssao_enabled = true
+	env.ssao_radius = 1.25
+	env.ssao_intensity = 2.4
 	env.ssil_enabled = true
+	env.sdfgi_enabled = true
+	env.sdfgi_use_occlusion = true
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0045
-	env.volumetric_fog_albedo = Color(0.88, 0.93, 0.98)
+	env.volumetric_fog_density = 0.0048
+	env.volumetric_fog_albedo = Color(0.98, 0.92, 0.84)
+	env.volumetric_fog_anisotropy = 0.55
+	# Vibrant Fortnite-style cinematic color grading
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.03
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.24
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.light_energy = 1.65
-	sun.light_color = Color(1.0, 0.95, 0.85)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 120.0
+	sun.shadow_blur = 1.6
+	sun.light_energy = 1.95
+	sun.light_color = Color(1.0, 0.94, 0.80)
 	add_child(sun)
+
+	# Drifting golden sunlit dust motes across the valley
+	var dust := CPUParticles3D.new()
+	dust.amount = 140
+	dust.lifetime = 8.0
+	dust.preprocess = 4.0
+	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	dust.emission_box_extents = Vector3(28, 12, 28)
+	dust.gravity = Vector3(0.15, 0.05, 0.1)
+	dust.scale_amount_min = 0.06
+	dust.scale_amount_max = 0.14
+	var dm := BoxMesh.new()
+	dm.size = Vector3.ONE
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(1.0, 0.92, 0.62, 0.65)
+	dmat.emission_enabled = true
+	dmat.emission = Color(1.0, 0.86, 0.45)
+	dmat.emission_energy_multiplier = 2.0
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.material = dmat
+	dust.mesh = dm
+	dust.position = Vector3(0, 32, 0)
+	add_child(dust)
 
 func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, enter_play: bool = true) -> void:
 	for c in chunk_nodes.values():
@@ -82,8 +125,8 @@ func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, ent
 	player.hunger = 20.0
 	player.oxygen = 10.0
 
-	for dz in range(-2, 3):
-		for dx in range(-2, 3):
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
 			var cpos := Vector2i(dx, dz)
 			world.generate_chunk(cpos)
 			_rebuild_chunk(cpos)
@@ -97,11 +140,15 @@ func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, ent
 
 func _spawn_blender_props() -> void:
 	var spawn_list := [
-		{"path": "res://assets/models/campfire.glb", "x": 3, "z": -2, "scale": 1.1},
-		{"path": "res://assets/models/ancient_lantern.glb", "x": 5, "z": 3, "scale": 1.05},
+		{"path": "res://assets/models/campfire.glb", "x": 3, "z": -2, "scale": 1.15, "light": Color(1.0, 0.52, 0.18), "energy": 5.5},
+		{"path": "res://assets/models/ancient_lantern.glb", "x": 5, "z": 3, "scale": 1.05, "light": Color(1.0, 0.72, 0.30), "energy": 3.8},
+		{"path": "res://assets/models/ancient_lantern.glb", "x": -4, "z": -4, "scale": 1.05, "light": Color(1.0, 0.72, 0.30), "energy": 3.8},
 		{"path": "res://assets/models/boulder_cluster.glb", "x": -6, "z": 4, "scale": 1.15},
-		{"path": "res://assets/models/voxel_pine.glb", "x": -10, "z": -9, "scale": 1.25},
-		{"path": "res://assets/models/voxel_pine.glb", "x": 11, "z": -7, "scale": 1.15},
+		{"path": "res://assets/models/boulder_cluster.glb", "x": 8, "z": 6, "scale": 1.35},
+		{"path": "res://assets/models/voxel_pine.glb", "x": -10, "z": -9, "scale": 1.35},
+		{"path": "res://assets/models/voxel_pine.glb", "x": 11, "z": -7, "scale": 1.25},
+		{"path": "res://assets/models/voxel_pine.glb", "x": -14, "z": 8, "scale": 1.4},
+		{"path": "res://assets/models/voxel_pine.glb", "x": 15, "z": 12, "scale": 1.3},
 	]
 	for item in spawn_list:
 		if ResourceLoader.exists(item["path"]):
@@ -112,6 +159,13 @@ func _spawn_blender_props() -> void:
 				inst.position = Vector3(item["x"] + 0.5, float(y), item["z"] + 0.5)
 				inst.scale = Vector3.ONE * float(item["scale"])
 				props_root.add_child(inst)
+				if item.has("light"):
+					var ol := OmniLight3D.new()
+					ol.light_color = item["light"]
+					ol.light_energy = float(item["energy"])
+					ol.omni_range = 18.0
+					ol.position = inst.position + Vector3(0, 1.35, 0)
+					props_root.add_child(ol)
 
 func _spawn_mobs() -> void:
 	for i in range(4):
@@ -130,8 +184,15 @@ func _rebuild_chunk(cpos: Vector2i) -> void:
 	chunk_nodes[cpos] = cn
 
 func _on_block_modified(pos: Vector3i, _new_id: int) -> void:
-	var cpos := Vector2i(floori(float(pos.x) / BlockRegistry.CHUNK_SIZE), floori(float(pos.z) / BlockRegistry.CHUNK_SIZE))
-	_rebuild_chunk(cpos)
+	var cx := floori(float(pos.x) / BlockRegistry.CHUNK_SIZE)
+	var cz := floori(float(pos.z) / BlockRegistry.CHUNK_SIZE)
+	var lx := posmod(pos.x, BlockRegistry.CHUNK_SIZE)
+	var lz := posmod(pos.z, BlockRegistry.CHUNK_SIZE)
+	_rebuild_chunk(Vector2i(cx, cz))
+	if lx == 0: _rebuild_chunk(Vector2i(cx - 1, cz))
+	elif lx == BlockRegistry.CHUNK_SIZE - 1: _rebuild_chunk(Vector2i(cx + 1, cz))
+	if lz == 0: _rebuild_chunk(Vector2i(cx, cz - 1))
+	elif lz == BlockRegistry.CHUNK_SIZE - 1: _rebuild_chunk(Vector2i(cx, cz + 1))
 
 func _on_player_died() -> void:
 	set_game_state("dead")

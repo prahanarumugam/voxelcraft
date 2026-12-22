@@ -150,6 +150,11 @@ func handle_input_event(ev: InputEvent) -> void:
 			flying = not flying
 			velocity.y = 0.0
 		last_space_ms = now
+	elif ev is InputEventKey and ev.pressed and not ev.echo:
+		if ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
+			selected_slot = ev.keycode - KEY_1
+			update_held_visual()
+			stats_changed.emit()
 	elif ev is InputEventMouseButton and ev.pressed:
 		if ev.button_index == MOUSE_BUTTON_LEFT and not spectator:
 			_try_break_block()
