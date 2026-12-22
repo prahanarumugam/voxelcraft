@@ -1,26 +1,40 @@
 extends Node3D
 ## Master VOXELCRAFT Native Godot 4 Game Controller.
-## Sets up ProceduralSky, Volumetric Fog, Glow/Bloom, ACES Tonemap, Dynamic Day/Night Sun,
-## Chunk Streaming, Blender .glb Props, Mobs, Real Water Physics & Native Control UI.
+## Clean ACES lighting (zero whiteout bloom, zero black shadows, zero shadow acne),
+## WorkerThreadPool chunk streaming with per-frame upload cap & rich F3 telemetry,
+## Blender .glb props, real water physics, and strict F1 console input gating.
 
 var world: WorldData
 var player: VoxelPlayer
 var env: Environment
 var sun: DirectionalLight3D
+var opaque_mat: StandardMaterial3D
+var cutout_mat: StandardMaterial3D
 var water_mat: ShaderMaterial
-var chunk_nodes: Dictionary = {}
+
+var chunk_nodes: Dictionary = {}   # Vector2i -> Node3D
+var pending_chunks: Dictionary = {} # Vector2i -> true
+var chunk_queue: Array[Vector2i] = []
+var ready_uploads: Array[Dictionary] = []
+var queue_mutex := Mutex.new()
+var chunk_mutex := Mutex.new()
+var active_tasks: Array[int] = []
+var chunk_errors := 0
+var render_distance := 4
+const MAX_UPLOADS_PER_FRAME := 2
+
 var props_root: Node3D
 var ui: CanvasLayer
 
 var state := "menu" # menu | playing | paused | inventory | console | dead
 var world_meta: Dictionary = {"name": "Frontier Valley", "seed": 420819, "mode": "survival", "gen": "standard", "day": 1}
-var time_of_day := 0.14
+var time_of_day := 0.18
 var water_timer := 0.0
+var stream_timer := 0.0
 
 func _ready() -> void:
+	_setup_materials()
 	_setup_environment()
-	water_mat = ShaderMaterial.new()
-	water_mat.shader = load("res://shaders/water.gdshader")
 	props_root = Node3D.new()
 	add_child(props_root)
 
@@ -36,79 +50,95 @@ func _ready() -> void:
 
 	start_world("Frontier Valley", 420819, "survival", "standard", false)
 
+func _setup_materials() -> void:
+	opaque_mat = StandardMaterial3D.new()
+	opaque_mat.vertex_color_use_as_albedo = true
+	opaque_mat.roughness = 0.88
+	opaque_mat.metallic = 0.02
+	opaque_mat.emission_enabled = false
+
+	cutout_mat = StandardMaterial3D.new()
+	cutout_mat.vertex_color_use_as_albedo = true
+	cutout_mat.roughness = 0.82
+	cutout_mat.metallic = 0.0
+	cutout_mat.emission_enabled = false
+	cutout_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	water_mat = ShaderMaterial.new()
+	water_mat.shader = load("res://shaders/water.gdshader")
+
 func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	var sky := Sky.new()
 	var psky := ProceduralSkyMaterial.new()
-	# Vibrant Fortnite-meets-Realistic golden-hour sky!
-	psky.sky_top_color = Color(0.18, 0.48, 0.88)
-	psky.sky_horizon_color = Color(0.95, 0.88, 0.78)
-	psky.ground_horizon_color = Color(0.76, 0.74, 0.68)
-	psky.ground_bottom_color = Color(0.18, 0.22, 0.16)
-	psky.sun_angle_max = 35.0
-	psky.sun_curve = 0.08
+	psky.sky_top_color = Color(0.24, 0.50, 0.82)
+	psky.sky_horizon_color = Color(0.76, 0.84, 0.92)
+	psky.ground_horizon_color = Color(0.62, 0.67, 0.72)
+	psky.ground_bottom_color = Color(0.20, 0.24, 0.19)
+	psky.sun_angle_max = 18.0
+	psky.sun_curve = 0.15
 	sky.sky_material = psky
+
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
+
+	# Balanced sky ambient light so shadows are cool slate-blue, NEVER pitch black
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.72
+	env.ambient_light_color = Color(0.68, 0.78, 0.90)
+	env.ambient_light_energy = 0.62
+
+	# Clean ACES tonemapping — zero whiteout overexposure
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 0.96
+
+	# Tightly capped glow (only true HDR bright sources bloom, never sunlit terrain!)
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_strength = 1.05
-	env.glow_bloom = 0.22
-	env.glow_hdr_threshold = 0.85
+	env.glow_hdr_threshold = 1.45
+	env.glow_intensity = 0.14
+	env.glow_strength = 0.55
+	env.glow_bloom = 0.03
+
+	# Lightweight soft SSAO & standard distance fog (SDFGI/SSIL/VolumetricFog disabled for smooth laptop FPS)
 	env.ssao_enabled = true
-	env.ssao_radius = 1.25
-	env.ssao_intensity = 2.4
-	env.ssil_enabled = true
-	env.sdfgi_enabled = true
-	env.sdfgi_use_occlusion = true
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0048
-	env.volumetric_fog_albedo = Color(0.98, 0.92, 0.84)
-	env.volumetric_fog_anisotropy = 0.55
-	# Vibrant Fortnite-style cinematic color grading
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 0.85
+	env.ssil_enabled = false
+	env.sdfgi_enabled = false
+	env.volumetric_fog_enabled = false
+
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.74, 0.83, 0.92)
+	env.fog_density = 0.0042
+
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.03
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.24
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.08
+
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 120.0
-	sun.shadow_blur = 1.6
-	sun.light_energy = 1.95
-	sun.light_color = Color(1.0, 0.94, 0.80)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 96.0
+	sun.shadow_bias = 0.045
+	sun.shadow_normal_bias = 1.4
+	sun.shadow_blur = 2.0
+	sun.light_energy = 1.25
+	sun.light_color = Color(1.0, 0.95, 0.86)
 	add_child(sun)
 
-	# Drifting golden sunlit dust motes across the valley
-	var dust := CPUParticles3D.new()
-	dust.amount = 140
-	dust.lifetime = 8.0
-	dust.preprocess = 4.0
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	dust.emission_box_extents = Vector3(28, 12, 28)
-	dust.gravity = Vector3(0.15, 0.05, 0.1)
-	dust.scale_amount_min = 0.06
-	dust.scale_amount_max = 0.14
-	var dm := BoxMesh.new()
-	dm.size = Vector3.ONE
-	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = Color(1.0, 0.92, 0.62, 0.65)
-	dmat.emission_enabled = true
-	dmat.emission = Color(1.0, 0.86, 0.45)
-	dmat.emission_energy_multiplier = 2.0
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.material = dmat
-	dust.mesh = dm
-	dust.position = Vector3(0, 32, 0)
-	add_child(dust)
-
 func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, enter_play: bool = true) -> void:
+	queue_mutex.lock()
+	chunk_queue.clear()
+	ready_uploads.clear()
+	pending_chunks.clear()
+	queue_mutex.unlock()
+	chunk_errors = 0
+
 	for c in chunk_nodes.values():
 		c.queue_free()
 	chunk_nodes.clear()
@@ -125,30 +155,103 @@ func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, ent
 	player.hunger = 20.0
 	player.oxygen = 10.0
 
-	for dz in range(-3, 4):
-		for dx in range(-3, 4):
+	# Synchronously build only the tiny 3x3 spawn area so first frame is instant; rest streams off-thread!
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
 			var cpos := Vector2i(dx, dz)
 			world.generate_chunk(cpos)
-			_rebuild_chunk(cpos)
+			var payload := ChunkMesher.build_chunk_arrays(world, cpos)
+			var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
+			add_child(cn)
+			chunk_nodes[cpos] = cn
 
 	var sy := world.get_surface_y(0, 0)
 	player.global_position = Vector3(0.5, float(sy + 2), 0.5)
 	_spawn_blender_props()
 	_spawn_mobs()
+	_queue_chunks_around_player()
 	if enter_play:
 		set_game_state("playing")
 
+func _queue_chunks_around_player() -> void:
+	var pcx := floori(player.global_position.x / BlockRegistry.CHUNK_SIZE)
+	var pcz := floori(player.global_position.z / BlockRegistry.CHUNK_SIZE)
+
+	# Unload far chunks
+	var max_d := render_distance + 2
+	for cpos in chunk_nodes.keys().duplicate():
+		if absi(cpos.x - pcx) > max_d or absi(cpos.y - pcz) > max_d:
+			chunk_nodes[cpos].queue_free()
+			chunk_nodes.erase(cpos)
+
+	var candidates: Array[Vector2i] = []
+	for dz in range(-render_distance, render_distance + 1):
+		for dx in range(-render_distance, render_distance + 1):
+			var cpos := Vector2i(pcx + dx, pcz + dz)
+			if not chunk_nodes.has(cpos) and not pending_chunks.has(cpos):
+				candidates.append(cpos)
+
+	# Sort nearest-first
+	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var da := (a.x - pcx) * (a.x - pcx) + (a.y - pcz) * (a.y - pcz)
+		var db := (b.x - pcx) * (b.x - pcx) + (b.y - pcz) * (b.y - pcz)
+		return da < db
+	)
+
+	for cpos in candidates:
+		pending_chunks[cpos] = true
+		chunk_queue.append(cpos)
+		var tid := WorkerThreadPool.add_task(_worker_build_chunk.bind(cpos))
+		active_tasks.append(tid)
+
+func _worker_build_chunk(cpos: Vector2i) -> void:
+	if not world:
+		chunk_errors += 1
+		return
+	chunk_mutex.lock()
+	world.generate_chunk(cpos)
+	var payload := ChunkMesher.build_chunk_arrays(world, cpos)
+	chunk_mutex.unlock()
+	queue_mutex.lock()
+	ready_uploads.append(payload)
+	queue_mutex.unlock()
+
+func _exit_tree() -> void:
+	for tid in active_tasks:
+		if not WorkerThreadPool.is_task_completed(tid):
+			WorkerThreadPool.wait_for_task_completion(tid)
+	active_tasks.clear()
+
+func _flush_chunk_uploads() -> void:
+	var uploaded := 0
+	while uploaded < MAX_UPLOADS_PER_FRAME:
+		var payload: Dictionary = {}
+		queue_mutex.lock()
+		if ready_uploads.size() > 0:
+			payload = ready_uploads.pop_front()
+		queue_mutex.unlock()
+		if payload.is_empty():
+			break
+		var cpos: Vector2i = payload["cpos"]
+		pending_chunks.erase(cpos)
+		var idx := chunk_queue.find(cpos)
+		if idx >= 0:
+			chunk_queue.remove_at(idx)
+		if chunk_nodes.has(cpos):
+			chunk_nodes[cpos].queue_free()
+		var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
+		add_child(cn)
+		chunk_nodes[cpos] = cn
+		uploaded += 1
+
 func _spawn_blender_props() -> void:
 	var spawn_list := [
-		{"path": "res://assets/models/campfire.glb", "x": 3, "z": -2, "scale": 1.15, "light": Color(1.0, 0.52, 0.18), "energy": 5.5},
-		{"path": "res://assets/models/ancient_lantern.glb", "x": 5, "z": 3, "scale": 1.05, "light": Color(1.0, 0.72, 0.30), "energy": 3.8},
-		{"path": "res://assets/models/ancient_lantern.glb", "x": -4, "z": -4, "scale": 1.05, "light": Color(1.0, 0.72, 0.30), "energy": 3.8},
+		{"path": "res://assets/models/campfire.glb", "x": 3, "z": -2, "scale": 1.12, "light": Color(1.0, 0.54, 0.20), "energy": 2.8},
+		{"path": "res://assets/models/ancient_lantern.glb", "x": 5, "z": 3, "scale": 1.05, "light": Color(1.0, 0.74, 0.34), "energy": 2.0},
+		{"path": "res://assets/models/ancient_lantern.glb", "x": -4, "z": -4, "scale": 1.05, "light": Color(1.0, 0.74, 0.34), "energy": 2.0},
 		{"path": "res://assets/models/boulder_cluster.glb", "x": -6, "z": 4, "scale": 1.15},
-		{"path": "res://assets/models/boulder_cluster.glb", "x": 8, "z": 6, "scale": 1.35},
-		{"path": "res://assets/models/voxel_pine.glb", "x": -10, "z": -9, "scale": 1.35},
-		{"path": "res://assets/models/voxel_pine.glb", "x": 11, "z": -7, "scale": 1.25},
-		{"path": "res://assets/models/voxel_pine.glb", "x": -14, "z": 8, "scale": 1.4},
-		{"path": "res://assets/models/voxel_pine.glb", "x": 15, "z": 12, "scale": 1.3},
+		{"path": "res://assets/models/voxel_pine.glb", "x": -10, "z": -9, "scale": 1.3},
+		{"path": "res://assets/models/voxel_pine.glb", "x": 11, "z": -7, "scale": 1.2},
 	]
 	for item in spawn_list:
 		if ResourceLoader.exists(item["path"]):
@@ -163,7 +266,8 @@ func _spawn_blender_props() -> void:
 					var ol := OmniLight3D.new()
 					ol.light_color = item["light"]
 					ol.light_energy = float(item["energy"])
-					ol.omni_range = 18.0
+					ol.omni_range = 14.0
+					ol.shadow_enabled = false
 					ol.position = inst.position + Vector3(0, 1.35, 0)
 					props_root.add_child(ol)
 
@@ -177,9 +281,12 @@ func _spawn_mobs() -> void:
 		props_root.add_child(m)
 
 func _rebuild_chunk(cpos: Vector2i) -> void:
+	if not world.chunks.has(cpos):
+		return
+	var payload := ChunkMesher.build_chunk_arrays(world, cpos)
 	if chunk_nodes.has(cpos):
 		chunk_nodes[cpos].queue_free()
-	var cn := ChunkMesher.build_chunk(world, cpos, water_mat)
+	var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
 	add_child(cn)
 	chunk_nodes[cpos] = cn
 
@@ -205,6 +312,18 @@ func set_game_state(next: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.call("refresh_screens", state)
 
+func get_debug_stats() -> Dictionary:
+	var pcx := floori(player.global_position.x / BlockRegistry.CHUNK_SIZE)
+	var pcz := floori(player.global_position.z / BlockRegistry.CHUNK_SIZE)
+	return {
+		"loaded": chunk_nodes.size(),
+		"queue": pending_chunks.size(),
+		"render_dist": render_distance,
+		"errors": chunk_errors,
+		"chunk_x": pcx,
+		"chunk_z": pcz,
+	}
+
 func execute_cheat(cmd_raw: String) -> String:
 	var parts := cmd_raw.strip_edges().trim_prefix("/").split(" ", false)
 	if parts.is_empty():
@@ -221,7 +340,7 @@ func execute_cheat(cmd_raw: String) -> String:
 					return "Game mode -> " + m.to_upper()
 		"time":
 			var v := parts[-1].to_lower()
-			time_of_day = 0.14 if v == "day" else 0.49 if v == "sunset" else 0.75 if v == "night" else 0.25
+			time_of_day = 0.18 if v == "day" else 0.49 if v == "sunset" else 0.75 if v == "night" else 0.25
 			return "Time -> " + v
 		"fly":
 			player.flying = not player.flying
@@ -238,17 +357,27 @@ func execute_cheat(cmd_raw: String) -> String:
 	return "Commands: /gamemode creative|survival|hardcore, /time set day|sunset|night, /fly, /heal, /tp x y z"
 
 func _input(ev: InputEvent) -> void:
+	# Always allow F11 fullscreen and F3 debug
 	if ev.is_action_pressed("toggle_fullscreen"):
 		var mode := DisplayServer.window_get_mode()
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
-	elif ev.is_action_pressed("toggle_debug"):
+		return
+	if ev.is_action_pressed("toggle_debug"):
 		ui.call("toggle_debug")
-	elif ev.is_action_pressed("toggle_console") and state == "playing":
+		return
+
+	# When F1 console is open, ONLY allow Esc to close it — block WASD, 1-9, E, V, F!
+	if state == "console":
+		if ev.is_action_pressed("pause"):
+			set_game_state("playing")
+		return
+
+	if ev.is_action_pressed("toggle_console") and state == "playing":
 		set_game_state("console")
 	elif ev.is_action_pressed("toggle_inventory") and state in ["playing", "inventory"]:
 		set_game_state("inventory" if state == "playing" else "playing")
 	elif ev.is_action_pressed("pause") and state != "menu":
-		set_game_state("playing" if state in ["paused", "inventory", "console"] else "paused")
+		set_game_state("playing" if state in ["paused", "inventory"] else "paused")
 	elif state == "playing":
 		if ev is InputEventMouseMotion:
 			player.handle_mouse_motion(ev.relative)
@@ -256,21 +385,29 @@ func _input(ev: InputEvent) -> void:
 			player.handle_input_event(ev)
 
 func _process(dt: float) -> void:
-	time_of_day = fposmod(time_of_day + dt * 0.002, 1.0)
+	_flush_chunk_uploads()
+
+	time_of_day = fposmod(time_of_day + dt * 0.0018, 1.0)
 	var ang := time_of_day * TAU
-	sun.rotation = Vector3(-sin(ang) * 1.15 - 0.3, cos(ang) * 0.9, 0.0)
-	sun.light_energy = clampf(sin(ang) * 2.0 + 0.3, 0.25, 1.85)
-	water_mat.set_shader_parameter("sun_dir", Vector3(cos(ang), maxf(0.1, sin(ang)), 0.35).normalized())
+	var elev := sin(ang)
+	sun.rotation = Vector3(-elev * 1.1 - 0.35, cos(ang) * 0.9, 0.0)
+	sun.light_energy = clampf(elev * 1.2 + 0.32, 0.22, 1.32)
+	env.ambient_light_energy = clampf(elev * 0.5 + 0.38, 0.28, 0.68)
+	water_mat.set_shader_parameter("sun_dir", Vector3(cos(ang), maxf(0.15, elev), 0.35).normalized())
 
 	if state == "playing":
 		player.tick_player(dt, true)
+		stream_timer += dt
+		if stream_timer >= 0.6:
+			stream_timer = 0.0
+			_queue_chunks_around_player()
 		water_timer += dt
-		if water_timer >= 0.12:
+		if water_timer >= 0.14:
 			water_timer = 0.0
 			var dirty := world.step_water()
 			for c in dirty:
 				_rebuild_chunk(c)
 	elif state == "menu":
-		var orbit := Time.get_ticks_msec() * 0.00018
-		player.camera.global_position = Vector3(cos(orbit) * 26.0, 42.0, sin(orbit) * 26.0)
-		player.camera.look_at(Vector3(0, 26, 0), Vector3.UP)
+		var orbit := Time.get_ticks_msec() * 0.00016
+		player.camera.global_position = Vector3(cos(orbit) * 28.0, 42.0, sin(orbit) * 28.0)
+		player.camera.look_at(Vector3(0, 24, 0), Vector3.UP)
