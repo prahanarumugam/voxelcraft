@@ -42,7 +42,7 @@ export class UIController {
   private elToast!: HTMLElement;
 
   // HUD refs
-  private elHpFill!: HTMLElement;
+  private elHeartsRow!: HTMLElement;
   private elHpVal!: HTMLElement;
   private elFoodFill!: HTMLElement;
   private elFoodVal!: HTMLElement;
@@ -196,7 +196,7 @@ export class UIController {
         <div class="hud-bottom-left" id="bars-panel">
           <div class="meter">
             <div class="meter-head"><span>Health</span><span id="hp-val">20 / 20</span></div>
-            <div class="meter-track"><div class="meter-fill hp" id="hp-fill" style="width:100%"></div></div>
+            <div class="hearts-row" id="hearts-row"></div>
           </div>
           <div class="meter">
             <div class="meter-head"><span>Hunger</span><span id="food-val">20 / 20</span></div>
@@ -254,7 +254,7 @@ export class UIController {
     this.elModal = this.root.querySelector('#modal-screen')!;
     this.elToast = this.root.querySelector('#toast')!;
 
-    this.elHpFill = this.root.querySelector('#hp-fill')!;
+    this.elHeartsRow = this.root.querySelector('#hearts-row')!;
     this.elHpVal = this.root.querySelector('#hp-val')!;
     this.elFoodFill = this.root.querySelector('#food-fill')!;
     this.elFoodVal = this.root.querySelector('#food-val')!;
@@ -920,6 +920,26 @@ export class UIController {
     }
   }
 
+  private renderHeartsSvg(hp: number, maxHp: number, isHardcore: boolean): string {
+    const totalHearts = Math.ceil(maxHp / 2);
+    const low = hp <= 6 && hp > 0;
+    const fillCol = isHardcore ? '#a82028' : '#d63b3b';
+    const hiCol = isHardcore ? '#e0525c' : '#ff7b7b';
+    let out = '';
+    for (let i = 0; i < totalHearts; i++) {
+      const heartHp = Math.max(0, Math.min(2, hp - i * 2));
+      const cls = `heart-icon${low ? ' low-pulse' : ''}`;
+      if (heartHp === 2) {
+        out += `<svg class="${cls}" viewBox="0 0 16 16"><path d="M8 14.2 2.4 8.6A3.6 3.6 0 0 1 7.5 3.5L8 4l.5-.5a3.6 3.6 0 0 1 5.1 5.1L8 14.2Z" fill="${fillCol}" stroke="#1a0b0b" stroke-width="1.2"/><rect x="4" y="4.5" width="2" height="2" rx="0.4" fill="${hiCol}" opacity="0.85"/></svg>`;
+      } else if (heartHp === 1) {
+        out += `<svg class="${cls}" viewBox="0 0 16 16"><defs><clipPath id="lh${i}"><rect x="0" y="0" width="8" height="16"/></clipPath></defs><path d="M8 14.2 2.4 8.6A3.6 3.6 0 0 1 7.5 3.5L8 4l.5-.5a3.6 3.6 0 0 1 5.1 5.1L8 14.2Z" fill="rgba(25,18,18,0.65)" stroke="#1a0b0b" stroke-width="1.2"/><path d="M8 14.2 2.4 8.6A3.6 3.6 0 0 1 7.5 3.5L8 4l.5-.5a3.6 3.6 0 0 1 5.1 5.1L8 14.2Z" fill="${fillCol}" clip-path="url(#lh${i})"/><rect x="4" y="4.5" width="2" height="2" rx="0.4" fill="${hiCol}" opacity="0.85"/></svg>`;
+      } else {
+        out += `<svg class="${cls}" viewBox="0 0 16 16"><path d="M8 14.2 2.4 8.6A3.6 3.6 0 0 1 7.5 3.5L8 4l.5-.5a3.6 3.6 0 0 1 5.1 5.1L8 14.2Z" fill="rgba(22,18,18,0.55)" stroke="rgba(0,0,0,0.6)" stroke-width="1.2"/></svg>`;
+      }
+    }
+    return out;
+  }
+
   private updateHud(snap: HudSnapshot): void {
     const showMenu = snap.mode === 'menu' && this.activeScreen === 'none';
     this.elMenu.classList.toggle('hidden', !showMenu);
@@ -953,7 +973,7 @@ export class UIController {
     this.elSpectatorBanner.classList.toggle('hidden', !isSpec);
 
     if (!isCreative && !isSpec) {
-      this.elHpFill.style.width = `${Math.max(0, Math.min(100, (snap.health / snap.maxHealth) * 100))}%`;
+      this.elHeartsRow.innerHTML = this.renderHeartsSvg(snap.health, snap.maxHealth, snap.playMode === 'hardcore');
       this.elHpVal.textContent = `${snap.health} / ${snap.maxHealth}`;
       this.elFoodFill.style.width = `${Math.max(0, Math.min(100, (snap.hunger / snap.maxHunger) * 100))}%`;
       this.elFoodVal.textContent = `${snap.hunger} / ${snap.maxHunger}`;

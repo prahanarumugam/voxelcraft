@@ -144,10 +144,10 @@ export class GameEngine {
     this.opaqueMat = new THREE.MeshStandardMaterial({
       map: this.atlas.texture,
       bumpMap: this.atlas.bumpTexture,
-      bumpScale: 0.035,
+      bumpScale: 0.055,
       roughnessMap: this.atlas.roughnessTexture,
-      roughness: 0.92,
-      metalness: 0.04,
+      roughness: 0.88,
+      metalness: 0.06,
       vertexColors: true,
     });
     this.cutoutMat = new THREE.MeshStandardMaterial({
