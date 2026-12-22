@@ -193,20 +193,21 @@ export class UIController {
         <div class="crosshair"></div>
         <div class="lock-hint hidden" id="hud-lock-hint">Click to resume mouse control</div>
 
-        <div class="hud-bottom-left" id="bars-panel">
-          <div class="meter">
-            <div class="meter-head"><span>Health</span><span id="hp-val">20 / 20</span></div>
-            <div class="hearts-row" id="hearts-row"></div>
-          </div>
-          <div class="meter">
-            <div class="meter-head"><span>Hunger</span><span id="food-val">20 / 20</span></div>
-            <div class="meter-track"><div class="meter-fill food" id="food-fill" style="width:100%"></div></div>
-          </div>
-        </div>
-
         <div class="hud-bottom">
           <div class="break-bar-wrap hidden" id="break-wrap"><div class="break-bar-fill" id="break-fill"></div></div>
-          <div class="oxygen-row hidden" id="oxygen-row"></div>
+          <div class="survival-strip" id="bars-panel">
+            <div class="survival-left">
+              <div class="meter-head"><span>Health</span><span id="hp-val">20 / 20</span></div>
+              <div class="hearts-row" id="hearts-row"></div>
+            </div>
+            <div class="survival-right">
+              <div class="oxygen-row hidden" id="oxygen-row"></div>
+              <div class="hunger-bar-wrap">
+                <div class="meter-head"><span>Hunger</span><span id="food-val">20 / 20</span></div>
+                <div class="meter-track"><div class="meter-fill food" id="food-fill" style="width:100%"></div></div>
+              </div>
+            </div>
+          </div>
           <div class="xp-wrap" id="xp-wrap"><div class="xp-fill" style="width:46%"></div><span class="xp-level">7</span></div>
           <div class="hotbar" id="hotbar"></div>
         </div>
@@ -999,9 +1000,14 @@ export class UIController {
       this.elTargetBadge.classList.add('hidden');
     }
 
-    if (snap.underwater && !isCreative && !isSpec) {
+    if ((snap.underwater || snap.oxygen < snap.maxOxygen - 0.1) && !isCreative && !isSpec) {
       this.elOxygenRow.classList.remove('hidden');
-      this.elOxygenRow.innerHTML = Array.from({ length: 8 }, () => '<span class="oxygen-bubble"></span>').join('');
+      const full = Math.ceil(snap.oxygen);
+      let bHtml = '';
+      for (let i = 0; i < snap.maxOxygen; i++) {
+        bHtml += `<span class="oxygen-bubble${i >= full ? ' empty' : ''}"></span>`;
+      }
+      this.elOxygenRow.innerHTML = bHtml;
     } else {
       this.elOxygenRow.classList.add('hidden');
     }

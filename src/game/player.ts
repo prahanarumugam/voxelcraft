@@ -31,7 +31,11 @@ export class PlayerController {
   public maxHealth = 20;
   public hunger = 20;
   public maxHunger = 20;
+  public oxygen = 10;
+  public maxOxygen = 10;
   private hungerTimer = 0;
+  private oxygenTimer = 0;
+  private drownTimer = 0;
   private fallStartY: number | null = null;
   private stepDist = 0;
   private bobPhase = 0;
@@ -367,6 +371,31 @@ export class PlayerController {
       }
     } else {
       this.bobPhase *= Math.max(0, 1 - dt * 8);
+    }
+
+    // Real oxygen drain & drowning damage underwater (disabled in Creative / Spectator)
+    if (!this.creativeMode && !this.noClip) {
+      if (this.headUnderwater) {
+        this.oxygenTimer += dt;
+        if (this.oxygen > 0 && this.oxygenTimer >= 1.35) {
+          this.oxygenTimer = 0;
+          this.oxygen = Math.max(0, this.oxygen - 1);
+        } else if (this.oxygen === 0) {
+          this.drownTimer += dt;
+          if (this.drownTimer >= 1.05) {
+            this.drownTimer = 0;
+            onDamage(2);
+          }
+        }
+      } else {
+        this.oxygenTimer = 0;
+        this.drownTimer = 0;
+        if (this.oxygen < this.maxOxygen) {
+          this.oxygen = Math.min(this.maxOxygen, this.oxygen + dt * 3.8);
+        }
+      }
+    } else {
+      this.oxygen = this.maxOxygen;
     }
 
     // Subtle hunger drain & health regen (disabled in Creative / Spectator)

@@ -710,80 +710,100 @@ input[type='range'] { width: 100%; accent-color: var(--gold); cursor: pointer; }
   color: var(--text);
 }
 
-/* Bottom-Left Health Hearts & Hunger */
-.hud-bottom-left {
-  position: fixed;
-  bottom: 20px;
-  left: 20px;
-  padding: 10px 14px;
-  background: rgba(12, 13, 16, 0.76);
-  border-left: 2px solid var(--gold);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.meter { display: flex; flex-direction: column; gap: 4px; }
-.meter-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-.hearts-row {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-}
-.heart-icon {
-  width: 17px;
-  height: 17px;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
-  transition: transform 0.15s ease;
-}
-.heart-icon.low-pulse {
-  animation: heartPulse 0.7s ease-in-out infinite;
-}
-@keyframes heartPulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.18); }
-}
-.meter-track { height: 5px; width: 100%; background: rgba(255, 255, 255, 0.1); }
-.meter-fill { height: 100%; transition: width 0.2s ease; }
-.meter-fill.hp { background: #c44545; }
-.meter-fill.food { background: #c69f59; }
-
-/* Bottom-Center Hotbar */
+/* Bottom-Center Survival HUD (Hearts, Hunger, Oxygen, XP, Hotbar) — zero overlap at any width */
 .hud-bottom {
   position: fixed;
-  bottom: 18px;
+  bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  width: min(478px, 96vw);
 }
+.survival-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  width: 100%;
+  padding: 0 2px;
+  gap: 12px;
+}
+.survival-left {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.survival-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.hearts-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.heart-icon {
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.95));
+  transition: transform 0.15s ease;
+}
+.heart-icon.low-pulse {
+  animation: heartPulse 0.65s ease-in-out infinite;
+}
+@keyframes heartPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+.hunger-bar-wrap {
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(236, 234, 228, 0.85);
+  text-shadow: 0 1px 3px #000;
+}
+.meter-track {
+  height: 6px;
+  width: 100%;
+  background: rgba(10, 11, 13, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.meter-fill { height: 100%; transition: width 0.2s ease; }
+.meter-fill.food { background: #c69f59; }
 .break-bar-wrap { width: 200px; height: 4px; background: rgba(0, 0, 0, 0.6); }
 .break-bar-fill { height: 100%; width: 0%; background: var(--gold); }
 
 .oxygen-row {
   display: flex;
   align-items: center;
-  gap: 4px;
-  align-self: flex-end;
-  padding: 3px 8px;
-  background: rgba(10, 24, 38, 0.68);
-  border-bottom: 1px solid #4ca6d8;
+  gap: 3px;
 }
 .oxygen-bubble {
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  border: 1.5px solid #6ec2f0;
-  background: rgba(110, 194, 240, 0.3);
+  border: 1.5px solid #5ac4ff;
+  background: radial-gradient(circle at 32% 32%, #e0f5ff, rgba(14, 165, 233, 0.45));
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.45);
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.oxygen-bubble.empty {
+  opacity: 0.18;
+  transform: scale(0.8);
+  box-shadow: none;
 }
 
 .xp-wrap {

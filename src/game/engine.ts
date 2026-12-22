@@ -49,6 +49,8 @@ export interface HudSnapshot {
   maxHealth: number;
   hunger: number;
   maxHunger: number;
+  oxygen: number;
+  maxOxygen: number;
   selectedSlot: number;
   biome: BiomeId;
   x: number;
@@ -533,6 +535,7 @@ export class GameEngine {
     this.player.vel.set(0, 0, 0);
     this.player.health = this.player.maxHealth;
     this.player.hunger = this.player.maxHunger;
+    this.player.oxygen = this.player.maxOxygen;
     this.enterPlayMode();
   }
 
@@ -1102,6 +1105,8 @@ export class GameEngine {
         maxHealth: this.player.maxHealth,
         hunger: this.player.hunger,
         maxHunger: this.player.maxHunger,
+        oxygen: this.player.oxygen,
+        maxOxygen: this.player.maxOxygen,
         selectedSlot: this.inventory.selectedSlot,
         biome: this.world.getBiome(this.player.pos.x, this.player.pos.z),
         x: Math.floor(this.player.pos.x),
