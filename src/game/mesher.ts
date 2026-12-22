@@ -192,7 +192,11 @@ export function buildChunkMeshes(
           if (def.renderLayer === 'opaque') {
             if (neighborDef.opaque) continue;
           } else if (def.renderLayer === 'water') {
-            if (neighborId === BlockId.Water || neighborDef.opaque) continue;
+            const isSubmergedFlora =
+              neighborId === BlockId.Kelp ||
+              neighborId === BlockId.CoralPink ||
+              neighborId === BlockId.CoralBlue;
+            if (neighborId === BlockId.Water || neighborDef.opaque || isSubmergedFlora) continue;
           } else if (def.renderLayer === 'translucent') {
             if (neighborId === id || neighborDef.opaque) continue;
           } else if (def.renderLayer === 'cutout') {

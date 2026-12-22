@@ -132,8 +132,9 @@ export function createWaterMaterial(): THREE.ShaderMaterial {
         float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
         col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
 
-        // Clear when looking straight down, glossy/opaque at shallow river angles
-        float alpha = mix(0.56, 0.92, fresnel);
+        // Clear when looking straight down, glossy/opaque at shallow river angles; keep side walls subtle
+        float sideFade = vNormal.y > 0.5 ? 1.0 : 0.42;
+        float alpha = mix(0.46, 0.88, fresnel) * sideFade;
         gl_FragColor = vec4(col, alpha);
       }
     `,

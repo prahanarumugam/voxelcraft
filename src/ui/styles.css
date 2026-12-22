@@ -968,3 +968,36 @@ input[type='range'] { width: 100%; accent-color: var(--gold); cursor: pointer; }
 .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; font-size: 12px; }
 .ctrl-item { display: flex; justify-content: space-between; padding: 7px 10px; background: var(--bg-subtle); border: 1px solid rgba(255, 255, 255, 0.06); }
 .ctrl-item kbd { color: var(--gold-soft); font-family: var(--mono); font-weight: 700; }
+
+/* In-game Chat / Cheat Command Console (`/` or `T`) */
+.cmd-overlay {
+  position: fixed;
+  left: 20px;
+  bottom: 126px;
+  width: min(560px, 92vw);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 30;
+}
+.cmd-log {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: #e6e4dd;
+  background: rgba(10, 11, 14, 0.78);
+  border-left: 2px solid var(--gold);
+  padding: 7px 11px;
+  line-height: 1.45;
+}
+.cmd-input {
+  width: 100%;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 13px;
+  color: #fff;
+  background: rgba(10, 11, 14, 0.92);
+  border: 1px solid var(--gold);
+  outline: none;
+  user-select: text;
+}

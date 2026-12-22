@@ -1093,6 +1093,22 @@ export class GameEngine {
       this.sky.update(dt, this.elapsed, this.player.pos, false);
     }
 
+    // Dynamic underwater depth fog, caustic distortion & rising air bubbles (MUST run before waterMat uniform sync!)
+    const submerged = this.mode === 'playing' && this.player.headUnderwater;
+    if (submerged) {
+      const depth = Math.max(0, 28 - this.player.pos.y);
+      const shallowCol = new THREE.Color(0x0c6e91);
+      const deepCol = new THREE.Color(0x041d36);
+      this.fog.color.copy(shallowCol).lerp(deepCol, Math.min(1, depth / 14));
+      this.fog.density = 0.036 + Math.min(0.045, depth * 0.003);
+      if (Math.random() < 0.22) {
+        this.particles.spawnWaterBubble(this.player.pos.x, this.player.pos.y + 1.0, this.player.pos.z - 0.6);
+      }
+    } else {
+      const rdBlocks = Math.max(48, this.settings.renderDistance * CHUNK_SIZE);
+      this.fog.density = Math.max(0.0052, 1.0 / rdBlocks);
+    }
+
     // Update water & wind shader uniforms
     this.windUniform.value = this.elapsed;
     this.waterMat.uniforms.uTime.value = this.elapsed;
@@ -1101,6 +1117,7 @@ export class GameEngine {
     this.waterMat.uniforms.uSkyTopColor.value.copy(this.sky.state.skyTopColor);
     this.waterMat.uniforms.uSkyColor.value.copy(this.sky.state.horizonColor);
     this.waterMat.uniforms.uFogColor.value.copy(this.fog.color);
+    this.waterMat.uniforms.uFogDensity.value = this.fog.density;
 
     // Dynamic flickering torch light when holding a torch or underground at night
     const selItem = this.inventory.getSelected().item;
@@ -1125,25 +1142,9 @@ export class GameEngine {
     this.particles.updateAmbient(dt, this.elapsed, focusPos, isDay, biome === 'forest' || biome === 'plains');
     this.particles.update(dt);
 
-    // Dynamic underwater depth fog, caustic distortion & rising air bubbles
-    const submerged = this.mode === 'playing' && this.player.headUnderwater;
-    if (submerged) {
-      const depth = Math.max(0, 28 - this.player.pos.y);
-      const shallowCol = new THREE.Color(0x1680a6);
-      const deepCol = new THREE.Color(0x062442);
-      this.fog.color.copy(shallowCol).lerp(deepCol, Math.min(1, depth / 14));
-      this.fog.density = 0.042 + Math.min(0.055, depth * 0.004);
-      if (Math.random() < 0.25) {
-        this.particles.spawnWaterBubble(this.player.pos.x, this.player.pos.y + 1.0, this.player.pos.z - 0.6);
-      }
-    } else {
-      const rdBlocks = Math.max(48, this.settings.renderDistance * CHUNK_SIZE);
-      this.fog.density = Math.max(0.0052, 1.0 / rdBlocks);
-    }
+    // Update screen-space sun position & visibility for god-ray / lens glare shader
     this.gradePass.uniforms.uUnderwater.value = submerged ? 1.0 : 0.0;
     this.gradePass.uniforms.uTime.value = this.elapsed;
-
-    // Update screen-space sun position & visibility for god-ray / lens glare shader
     this.sunProjVec.copy(this.camera.position).addScaledVector(this.sky.state.sunDirection, 120);
     this.sunProjVec.project(this.camera);
     const inFront = this.sunProjVec.z < 1.0 ? 1.0 : 0.0;
@@ -1194,6 +1195,131 @@ export class GameEngine {
       });
     }
   };
+
+  public executeCommand(raw: string): string {
+    const clean = raw.trim().replace(/^\/+/, '');
+    if (!clean) return '';
+    const parts = clean.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+
+    if (cmd === 'help') {
+      return 'Commands: /gamemode creative|survival|hardcore • /time set day|sunset|night • /give <item> [count] • /heal • /fly • /tp x y z • /clear • /kill';
+    }
+
+    if (cmd === 'gamemode' || cmd === 'gm') {
+      const arg = (parts[1] ?? '').toLowerCase();
+      let target: PlayMode | null = null;
+      if (arg === 'creative' || arg === 'c' || arg === '1') target = 'creative';
+      else if (arg === 'survival' || arg === 's' || arg === '0') target = 'survival';
+      else if (arg === 'hardcore' || arg === 'h' || arg === '2') target = 'hardcore';
+      if (!target) return 'Usage: /gamemode creative | survival | hardcore';
+      this.currentWorldMeta.playMode = target;
+      this.currentWorldMeta.difficulty = target === 'hardcore' ? 'hard' : 'normal';
+      this.configurePlayerForMode();
+      if (target === 'creative') {
+        this.player.allowFlight = true;
+        this.inventory.giveCreativeKit();
+        this.player.updateHeldVisual(this.inventory);
+        this.invChangeCallback?.();
+      }
+      this.toast(`Game mode set to ${target.toUpperCase()}`);
+      return `Set game mode to ${target}`;
+    }
+
+    if (cmd === 'time') {
+      const val = (parts[2] ?? parts[1] ?? '').toLowerCase();
+      if (val === 'day' || val === 'morning') this.sky.timeOfDay = 0.14;
+      else if (val === 'noon') this.sky.timeOfDay = 0.25;
+      else if (val === 'sunset' || val === 'dusk') this.sky.timeOfDay = 0.49;
+      else if (val === 'night' || val === 'midnight') this.sky.timeOfDay = 0.75;
+      else if (!isNaN(Number(val))) this.sky.timeOfDay = (Number(val) % 1 + 1) % 1;
+      else return 'Usage: /time set day | noon | sunset | night';
+      this.toast(`Time set to ${val}`);
+      return `Time set to ${val}`;
+    }
+
+    if (cmd === 'heal') {
+      this.player.health = this.player.maxHealth;
+      this.player.hunger = this.player.maxHunger;
+      this.player.oxygen = this.player.maxOxygen;
+      this.toast('Restored health, hunger & oxygen');
+      return 'Healed to full!';
+    }
+
+    if (cmd === 'fly') {
+      this.player.allowFlight = true;
+      this.player.flying = !this.player.flying;
+      this.player.vel.y = 0;
+      this.toast(this.player.flying ? 'Flight enabled' : 'Flight disabled');
+      return this.player.flying ? 'Flight enabled (Space up / C down)' : 'Flight disabled';
+    }
+
+    if (cmd === 'tp') {
+      const x = Number(parts[1]);
+      const y = Number(parts[2]);
+      const z = Number(parts[3]);
+      if ([x, y, z].some((n) => isNaN(n))) return 'Usage: /tp <x> <y> <z>';
+      this.player.pos.set(x, y, z);
+      this.player.vel.set(0, 0, 0);
+      this.toast(`Teleported to ${x}, ${y}, ${z}`);
+      return `Teleported to ${x}, ${y}, ${z}`;
+    }
+
+    if (cmd === 'give') {
+      const name = (parts[1] ?? '').toLowerCase();
+      const count = Math.max(1, Math.min(64, Number(parts[2] ?? 1) || 1));
+      const aliasMap: Record<string, any> = {
+        diamond_axe: 'diamond_axe',
+        gold_axe: 'gold_axe',
+        iron_axe: 'iron_axe',
+        diamond_sword: 'diamond_sword',
+        diamond_pickaxe: 'diamond_pickaxe',
+        diamond: 'diamond',
+        gold: 'gold_ingot',
+        iron: 'iron_ingot',
+        coal: 'coal',
+        stick: 'stick',
+        apple: 'apple',
+        steak: 'cooked_beef',
+        grass: BlockId.Grass,
+        dirt: BlockId.Dirt,
+        stone: BlockId.Stone,
+        cobblestone: BlockId.Cobblestone,
+        planks: BlockId.Planks,
+        wood: BlockId.Wood,
+        glass: BlockId.Glass,
+        bricks: BlockId.Bricks,
+        torch: BlockId.Torch,
+        sand: BlockId.Sand,
+        snow: BlockId.Snow,
+        ice: BlockId.Ice,
+        kelp: BlockId.Kelp,
+        coral_pink: BlockId.CoralPink,
+        coral_blue: BlockId.CoralBlue,
+      };
+      const item = aliasMap[name];
+      if (item === undefined) return `Unknown item "${name}". Try: diamond_axe, diamond, torch, glass, apple, steak, planks, bricks`;
+      this.inventory.addItem(item, count);
+      this.player.updateHeldVisual(this.inventory);
+      this.invChangeCallback?.();
+      this.toast(`Gave ${count}× ${name}`);
+      return `Gave ${count}× ${name}`;
+    }
+
+    if (cmd === 'clear') {
+      this.inventory.slots.forEach((s) => { s.item = null; s.count = 0; delete s.durability; });
+      this.player.updateHeldVisual(this.inventory);
+      this.invChangeCallback?.();
+      return 'Cleared inventory';
+    }
+
+    if (cmd === 'kill') {
+      this.damagePlayer(999);
+      return 'Player eliminated';
+    }
+
+    return `Unknown command "/${cmd}". Type /help for list.`;
+  }
 
   public dispose(): void {
     cancelAnimationFrame(this.rafId);

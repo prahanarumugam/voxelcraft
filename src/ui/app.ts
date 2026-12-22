@@ -241,6 +241,11 @@ export class UIController {
         <div class="surface modal-card" id="modal-content"></div>
       </div>
 
+      <div class="cmd-overlay hidden" id="cmd-overlay">
+        <div class="cmd-log hidden" id="cmd-log"></div>
+        <input class="cmd-input" id="cmd-input" type="text" placeholder="Type /help, /gamemode creative, /give diamond_axe, /time set day, /heal, /fly ..." />
+      </div>
+
       <div class="toast hidden" id="toast"></div>
     `;
 
@@ -306,6 +311,49 @@ export class UIController {
       this.engine.returnToMenu();
     });
     this.root.querySelector('#btn-return-menu')!.addEventListener('click', () => this.engine.returnToMenu());
+
+    // Death/Pause/Menu listeners complete — bind global `/` and `T` cheat command console!
+    const cmdOverlay = this.root.querySelector('#cmd-overlay') as HTMLElement;
+    const cmdInput = this.root.querySelector('#cmd-input') as HTMLInputElement;
+    const cmdLog = this.root.querySelector('#cmd-log') as HTMLElement;
+
+    const closeCmd = (resume = true) => {
+      cmdOverlay.classList.add('hidden');
+      cmdInput.blur();
+      if (resume && this.engine.mode === 'paused') {
+        this.engine.enterPlayMode();
+      }
+    };
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.key === '/' || e.code === 'KeyT') && cmdOverlay.classList.contains('hidden') && this.engine.mode === 'playing') {
+        e.preventDefault();
+        this.engine.pauseGame();
+        cmdOverlay.classList.remove('hidden');
+        cmdInput.value = e.key === '/' ? '/' : '';
+        cmdLog.textContent = 'Cheats ready — type /help for commands';
+        cmdLog.classList.remove('hidden');
+        setTimeout(() => cmdInput.focus(), 10);
+      } else if (e.code === 'Escape' && !cmdOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        closeCmd(true);
+      }
+    });
+
+    cmdInput.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.code === 'Enter') {
+        const res = this.engine.executeCommand(cmdInput.value);
+        if (res) {
+          cmdLog.textContent = res;
+          cmdLog.classList.remove('hidden');
+        }
+        cmdInput.value = '';
+        closeCmd(true);
+      } else if (e.code === 'Escape') {
+        closeCmd(true);
+      }
+    });
   }
 
   private showToast(msg: string): void {
