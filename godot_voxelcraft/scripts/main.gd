@@ -119,7 +119,7 @@ func _spawn_mobs() -> void:
 		m.setup("cow" if i < 3 else "zombie", world, player)
 		var mx := -12 + i * 8
 		var mz := 10
-		m.global_position = Vector3(mx, float(world.get_surface_y(mx, mz)), mz)
+		m.position = Vector3(mx, float(world.get_surface_y(mx, mz)), mz)
 		props_root.add_child(m)
 
 func _rebuild_chunk(cpos: Vector2i) -> void:
