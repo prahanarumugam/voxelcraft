@@ -1,7 +1,9 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getBlockDef, getItemDef, isBlockId } from './blocks';
 import { AudioEngine } from './audio';
 import { Inventory } from './inventory';
+import { TextureAtlas } from './textures';
 import { buildToolMesh, buildVoxelAxe } from './toolModels';
 import {
   BlockId,
@@ -48,6 +50,10 @@ export class PlayerController {
   private heldToolType: 'none' | 'axe' | 'pickaxe' | 'sword' = 'none';
   private swingTime = 0;
   private idleTime = 0;
+  private atlasRef: TextureAtlas | null = null;
+  private readonly itemLoader = new GLTFLoader();
+  private readonly itemTemplates: Map<string, THREE.Group> = new Map();
+  private lastInvRef: Inventory | null = null;
 
   // Keys
   private readonly keys: Set<string> = new Set();
@@ -103,6 +109,69 @@ export class PlayerController {
     this.handGroup.position.set(0.42, -0.34, -0.58);
     camera.add(this.handGroup);
     scene.add(camera);
+
+    void this.preloadBlenderItems();
+  }
+
+  public setAtlas(atlas: TextureAtlas): void {
+    this.atlasRef = atlas;
+    if (this.lastInvRef) this.updateHeldVisual(this.lastInvRef);
+  }
+
+  private async preloadBlenderItems(): Promise<void> {
+    const names = ['apple', 'steak', 'torch', 'diamond', 'ingot', 'coal', 'stick'];
+    await Promise.all(
+      names.map(
+        (n) =>
+          new Promise<void>((resolve) => {
+            this.itemLoader.load(
+              `./models/items/${n}.glb`,
+              (gltf) => {
+                this.itemTemplates.set(n, gltf.scene);
+                resolve();
+              },
+              undefined,
+              () => resolve()
+            );
+          })
+      )
+    );
+    if (this.lastInvRef) this.updateHeldVisual(this.lastInvRef);
+  }
+
+  private buildHeldBlockMesh(blockId: BlockId, atlas: TextureAtlas): THREE.Mesh {
+    const def = getBlockDef(blockId);
+    const geo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+    const uvAttr = geo.attributes.uv as THREE.BufferAttribute;
+    const faceKeys = [
+      def.textures.side, def.textures.side, // +X, -X
+      def.textures.top, def.textures.bottom, // +Y, -Y
+      def.textures.side, def.textures.side, // +Z, -Z
+    ];
+    for (let f = 0; f < 6; f++) {
+      const uv = atlas.getUV(faceKeys[f]);
+      const base = f * 4;
+      uvAttr.setXY(base + 0, uv.u0, uv.v1);
+      uvAttr.setXY(base + 1, uv.u1, uv.v1);
+      uvAttr.setXY(base + 2, uv.u0, uv.v0);
+      uvAttr.setXY(base + 3, uv.u1, uv.v0);
+    }
+    uvAttr.needsUpdate = true;
+    const mat = new THREE.MeshStandardMaterial({
+      map: atlas.texture,
+      normalMap: atlas.normalTexture,
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: atlas.roughnessTexture,
+      roughness: def.renderLayer === 'translucent' ? 0.18 : 0.86,
+      metalness: def.renderLayer === 'translucent' ? 0.15 : 0.06,
+      transparent: def.renderLayer === 'translucent' || def.renderLayer === 'cutout',
+      opacity: def.renderLayer === 'translucent' ? 0.78 : 1.0,
+      alphaTest: def.renderLayer === 'cutout' ? 0.45 : 0,
+    });
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    return m;
   }
 
   public setKey(code: string, down: boolean): void {
@@ -119,10 +188,11 @@ export class PlayerController {
   }
 
   public updateHeldVisual(inv: Inventory): void {
+    this.lastInvRef = inv;
     const slot = inv.getSelected();
     const mat = this.handMesh.material as THREE.MeshLambertMaterial;
 
-    // Remove previous 3D tool model if present
+    // Remove previous 3D tool/item model if present
     if (this.toolModel) {
       this.handGroup.remove(this.toolModel);
       this.toolModel = null;
@@ -152,29 +222,67 @@ export class PlayerController {
       return;
     }
 
+    // Check Blender .glb 3D held item models (Torch, Apple, Steak, Diamond, Ingots, Coal, Stick)
+    const glbKey =
+      slot.item === BlockId.Torch ? 'torch' :
+      slot.item === 'apple' ? 'apple' :
+      slot.item === 'cooked_beef' || slot.item === 'raw_beef' || slot.item === 'raw_pork' || slot.item === 'raw_chicken' ? 'steak' :
+      slot.item === 'diamond' ? 'diamond' :
+      slot.item === 'iron_ingot' || slot.item === 'gold_ingot' ? 'ingot' :
+      slot.item === 'coal' ? 'coal' :
+      slot.item === 'stick' ? 'stick' : null;
+
+    if (glbKey && this.itemTemplates.has(glbKey)) {
+      this.heldToolType = 'none';
+      this.handMesh.visible = false;
+      const wrap = new THREE.Group();
+      const clone = this.itemTemplates.get(glbKey)!.clone(true);
+      if (slot.item === 'gold_ingot') {
+        clone.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) {
+            const m = ((o as THREE.Mesh).material as THREE.MeshStandardMaterial).clone();
+            m.color.setHex(0xf0b429);
+            m.roughness = 0.22;
+            (o as THREE.Mesh).material = m;
+          }
+        });
+      }
+      if (glbKey === 'torch') {
+        clone.rotation.set(0.18, 0.2, 0.08);
+        clone.scale.setScalar(0.95);
+      } else if (glbKey === 'stick') {
+        clone.rotation.set(0.25, -0.3, -0.2);
+        clone.scale.setScalar(1.05);
+      } else if (glbKey === 'apple' || glbKey === 'diamond' || glbKey === 'coal') {
+        clone.rotation.set(0.2, 0.5, 0.1);
+        clone.scale.setScalar(0.95);
+      } else {
+        clone.rotation.set(0.35, -0.45, 0.15);
+        clone.scale.setScalar(0.92);
+      }
+      wrap.add(clone);
+      this.toolModel = wrap;
+      this.handGroup.add(wrap);
+      return;
+    }
+
+    // Real UV-textured miniature 3D PBR block in hand!
+    if (isBlockId(slot.item) && this.atlasRef) {
+      this.heldToolType = 'none';
+      this.handMesh.visible = false;
+      const wrap = new THREE.Group();
+      const bMesh = this.buildHeldBlockMesh(slot.item, this.atlasRef);
+      bMesh.rotation.set(0.16, 0.65, -0.08);
+      wrap.add(bMesh);
+      this.toolModel = wrap;
+      this.handGroup.add(wrap);
+      return;
+    }
+
     this.heldToolType = 'none';
     this.handMesh.visible = true;
-    if (isBlockId(slot.item)) {
-      this.handMesh.scale.set(1.15, 0.9, 1.15);
-      const b = slot.item;
-      const map: Partial<Record<BlockId, number>> = {
-        [BlockId.Grass]: 0x5ca03c,
-        [BlockId.Dirt]: 0x845c3c,
-        [BlockId.Stone]: 0x7e8288,
-        [BlockId.Cobblestone]: 0x6b6f75,
-        [BlockId.Planks]: 0xb28a56,
-        [BlockId.Wood]: 0x6c4e32,
-        [BlockId.Glass]: 0xc2e6ff,
-        [BlockId.Torch]: 0xffaa22,
-        [BlockId.Bricks]: 0xa24c38,
-        [BlockId.Sand]: 0xe0ce98,
-        [BlockId.Snow]: 0xf0f5fc,
-      };
-      mat.color.setHex(map[b] ?? 0xa8a29e);
-    } else {
-      this.handMesh.scale.set(0.65, 0.65, 0.65);
-      mat.color.setHex(def.foodValue ? 0xdc2626 : 0xf5b82e);
-    }
+    this.handMesh.scale.set(0.65, 0.65, 0.65);
+    mat.color.setHex(def.foodValue ? 0xdc2626 : 0xf5b82e);
   }
 
   public rotate(dx: number, dy: number): void {

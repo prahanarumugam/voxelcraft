@@ -246,6 +246,7 @@ export class GameEngine {
     this.world = new VoxelWorld(defaultSeed);
     this.inventory = new Inventory();
     this.player = new PlayerController(this.camera, this.scene, this.world, this.audio);
+    this.player.setAtlas(this.atlas);
     this.entities = new EntityManager(this.scene, this.world);
 
     const sp = this.world.findSpawnPoint();
@@ -392,6 +393,7 @@ export class GameEngine {
       this.inventory.giveCreativeKit();
     }
     this.player = new PlayerController(this.camera, this.scene, this.world, this.audio);
+    this.player.setAtlas(this.atlas);
     this.entities = new EntityManager(this.scene, this.world);
     this.applySettings(this.settings);
 
@@ -431,6 +433,7 @@ export class GameEngine {
     this.inventory.selectedSlot = save.meta.selectedSlot ?? 0;
 
     this.player = new PlayerController(this.camera, this.scene, this.world, this.audio);
+    this.player.setAtlas(this.atlas);
     this.entities = new EntityManager(this.scene, this.world);
     this.applySettings(this.settings);
 
