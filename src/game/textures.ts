@@ -553,9 +553,11 @@ function drawItemIcon(key: string): string {
 export class TextureAtlas {
   public readonly canvas: HTMLCanvasElement;
   public readonly bumpCanvas: HTMLCanvasElement;
+  public readonly normalCanvas: HTMLCanvasElement;
   public readonly roughnessCanvas: HTMLCanvasElement;
   public readonly texture: THREE.CanvasTexture;
   public readonly bumpTexture: THREE.CanvasTexture;
+  public readonly normalTexture: THREE.CanvasTexture;
   public readonly roughnessTexture: THREE.CanvasTexture;
   public readonly uvs: Map<string, AtlasUV> = new Map();
   public readonly icons: Map<string, string> = new Map();
@@ -673,6 +675,40 @@ export class TextureAtlas {
     this.bumpTexture.generateMipmaps = true;
     this.bumpTexture.needsUpdate = true;
 
+    // Generate crisp Sobel tangent-space Normal Map from bump heightfield
+    this.normalCanvas = document.createElement('canvas');
+    this.normalCanvas.width = ATLAS_W;
+    this.normalCanvas.height = ATLAS_H;
+    const normCtx = this.normalCanvas.getContext('2d')!;
+    const src = bumpCtx.getImageData(0, 0, ATLAS_W, ATLAS_H).data;
+    const dst = normCtx.createImageData(ATLAS_W, ATLAS_H);
+    const sampleH = (x: number, y: number): number => {
+      const cx = Math.max(0, Math.min(ATLAS_W - 1, x));
+      const cy = Math.max(0, Math.min(ATLAS_H - 1, y));
+      return src[(cy * ATLAS_W + cx) * 4] / 255;
+    };
+    const strength = 2.6;
+    for (let y = 0; y < ATLAS_H; y++) {
+      for (let x = 0; x < ATLAS_W; x++) {
+        const dx = (sampleH(x + 1, y) - sampleH(x - 1, y)) * strength;
+        const dy = (sampleH(x, y + 1) - sampleH(x, y - 1)) * strength;
+        const dz = 1.0;
+        const inv = 1.0 / Math.hypot(dx, dy, dz);
+        const idx = (y * ATLAS_W + x) * 4;
+        dst.data[idx] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+        dst.data[idx + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+        dst.data[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+        dst.data[idx + 3] = 255;
+      }
+    }
+    normCtx.putImageData(dst, 0, 0);
+
+    this.normalTexture = new THREE.CanvasTexture(this.normalCanvas);
+    this.normalTexture.magFilter = THREE.LinearFilter;
+    this.normalTexture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.normalTexture.generateMipmaps = true;
+    this.normalTexture.needsUpdate = true;
+
     this.roughnessTexture = new THREE.CanvasTexture(this.roughnessCanvas);
     this.roughnessTexture.magFilter = THREE.NearestFilter;
     this.roughnessTexture.minFilter = THREE.NearestMipmapLinearFilter;
@@ -686,6 +722,8 @@ export class TextureAtlas {
     this.texture.needsUpdate = true;
     this.bumpTexture.magFilter = mag;
     this.bumpTexture.needsUpdate = true;
+    this.normalTexture.magFilter = smooth ? THREE.LinearFilter : THREE.NearestFilter;
+    this.normalTexture.needsUpdate = true;
     this.roughnessTexture.magFilter = mag;
     this.roughnessTexture.needsUpdate = true;
   }
@@ -701,6 +739,7 @@ export class TextureAtlas {
   public dispose(): void {
     this.texture.dispose();
     this.bumpTexture.dispose();
+    this.normalTexture.dispose();
     this.roughnessTexture.dispose();
   }
 }

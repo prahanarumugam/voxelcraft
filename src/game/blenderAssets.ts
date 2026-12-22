@@ -8,10 +8,12 @@ export class BlenderPropManager {
   private readonly group = new THREE.Group();
   private readonly loader = new GLTFLoader();
   private readonly lanternLights: Array<{ light: THREE.PointLight; phase: number; base: number }> = [];
+  private readonly campfireLights: Array<{ light: THREE.PointLight; pos: THREE.Vector3; phase: number }> = [];
   private templates: {
     lantern?: THREE.Group;
     pine?: THREE.Group;
     boulder?: THREE.Group;
+    campfire?: THREE.Group;
   } = {};
   private loaded = false;
   private disposed = false;
@@ -42,13 +44,14 @@ export class BlenderPropManager {
         );
       });
 
-    const [lantern, pine, boulder] = await Promise.all([
+    const [lantern, pine, boulder, campfire] = await Promise.all([
       loadOne('./models/ancient_lantern.glb'),
       loadOne('./models/voxel_pine.glb'),
       loadOne('./models/boulder_cluster.glb'),
+      loadOne('./models/campfire.glb'),
     ]);
     if (this.disposed) return;
-    this.templates = { lantern, pine, boulder };
+    this.templates = { lantern, pine, boulder, campfire };
     this.loaded = true;
     this.pendingPopulate?.();
   }
@@ -59,6 +62,24 @@ export class BlenderPropManager {
     const run = () => {
       this.clear();
       if (!this.loaded) return;
+
+      // 0. Cozy glowing Blender campfire right near spawn with warm flickering firelight!
+      if (this.templates.campfire) {
+        const cx = Math.floor(origin.x + 3) + 0.5;
+        const cz = Math.floor(origin.z - 2) + 0.5;
+        const cy = world.getSurfaceY(cx, cz);
+        if (cy > WATER_LEVEL) {
+          const camp = this.templates.campfire.clone(true);
+          camp.position.set(cx, cy - 0.03, cz);
+          camp.scale.setScalar(1.15);
+          this.group.add(camp);
+
+          const fireLight = new THREE.PointLight(0xff7d29, 5.2, 22, 1.45);
+          fireLight.position.set(cx, cy + 1.05, cz);
+          this.group.add(fireLight);
+          this.campfireLights.push({ light: fireLight, pos: new THREE.Vector3(cx, cy + 0.72, cz), phase: 0 });
+        }
+      }
 
       // 1. Warm glowing Blender lanterns near spawn to greet the player & reflect in water
       if (this.templates.lantern) {
@@ -128,10 +149,17 @@ export class BlenderPropManager {
     else this.pendingPopulate = run;
   }
 
-  public update(elapsed: number, nightBoost: number): void {
+  public update(elapsed: number, nightBoost: number, spawnEmber?: (x: number, y: number, z: number) => void): void {
     for (const l of this.lanternLights) {
       const flicker = 0.92 + Math.sin(elapsed * 9.5 + l.phase) * 0.08 + Math.cos(elapsed * 17 + l.phase) * 0.04;
       l.light.intensity = l.base * (0.75 + nightBoost * 0.95) * flicker;
+    }
+    for (const f of this.campfireLights) {
+      const flicker = 0.86 + Math.sin(elapsed * 11.2 + f.phase) * 0.14 + Math.cos(elapsed * 21.5) * 0.08;
+      f.light.intensity = (4.8 + nightBoost * 3.8) * flicker;
+      if (spawnEmber && Math.random() < 0.22) {
+        spawnEmber(f.pos.x, f.pos.y, f.pos.z);
+      }
     }
   }
 
@@ -140,6 +168,7 @@ export class BlenderPropManager {
       this.group.remove(this.group.children[0]);
     }
     this.lanternLights.length = 0;
+    this.campfireLights.length = 0;
   }
 
   public dispose(): void {

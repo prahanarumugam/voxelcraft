@@ -2,9 +2,11 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AudioEngine } from './audio';
 import { BlenderPropManager } from './blenderAssets';
+import { CinematicGradeShader } from './cinematicPass';
 import { getBlockDef, getItemDef, isBlockId } from './blocks';
 import { EntityManager } from './entities';
 import { Inventory } from './inventory';
@@ -86,7 +88,10 @@ export class GameEngine {
 
   private readonly composer: EffectComposer;
   private readonly bloomPass: UnrealBloomPass;
+  private readonly gradePass: ShaderPass;
+  private readonly envRT: THREE.WebGLRenderTarget;
   private readonly torchLight: THREE.PointLight;
+  private readonly sunProjVec = new THREE.Vector3();
   private lastAOEnabled = true;
 
   public world: VoxelWorld;
@@ -147,11 +152,11 @@ export class GameEngine {
 
     this.opaqueMat = new THREE.MeshStandardMaterial({
       map: this.atlas.texture,
-      bumpMap: this.atlas.bumpTexture,
-      bumpScale: 0.055,
+      normalMap: this.atlas.normalTexture,
+      normalScale: new THREE.Vector2(0.85, 0.85),
       roughnessMap: this.atlas.roughnessTexture,
-      roughness: 0.88,
-      metalness: 0.06,
+      roughness: 0.84,
+      metalness: 0.08,
       vertexColors: true,
     });
     this.cutoutMat = new THREE.MeshStandardMaterial({
@@ -192,7 +197,32 @@ export class GameEngine {
     this.torchLight = new THREE.PointLight(0xffa43d, 0, 16, 1.6);
     this.scene.add(this.torchLight);
 
-    // Post-processing pipeline (Render -> Cinematic Bloom -> Output tone mapping)
+    // Procedural PMREM sky-tinted IBL environment map for real metallic/ore/glass reflections!
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x9ec0e0);
+    const envDome = new THREE.Mesh(
+      new THREE.SphereGeometry(20, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xdbeaf8, side: THREE.BackSide })
+    );
+    const envFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 16),
+      new THREE.MeshBasicMaterial({ color: 0x3b4834 })
+    );
+    envFloor.rotation.x = -Math.PI / 2;
+    envFloor.position.y = -4;
+    const envSun = new THREE.Mesh(
+      new THREE.SphereGeometry(2.5, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff3d1 })
+    );
+    envSun.position.set(10, 12, 6);
+    envScene.add(envDome, envFloor, envSun);
+    this.envRT = pmrem.fromScene(envScene, 0.04);
+    this.scene.environment = this.envRT.texture;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
+
+    // Post-processing pipeline (Render -> Bloom -> Volumetric Sun Rays & Color Grade -> Output)
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
@@ -202,6 +232,8 @@ export class GameEngine {
       0.86  // threshold
     );
     this.composer.addPass(this.bloomPass);
+    this.gradePass = new ShaderPass(CinematicGradeShader);
+    this.composer.addPass(this.gradePass);
     this.composer.addPass(new OutputPass());
 
     this.sky = new SkySystem(this.scene, this.fog);
@@ -1080,9 +1112,23 @@ export class GameEngine {
     const focusPos = this.mode === 'menu' ? this.camera.position : this.player.pos;
     const isDay = this.sky.state.dayFactor >= 0.28;
     const biome = this.world.getBiome(focusPos.x, focusPos.z);
-    this.blenderProps.update(this.elapsed, 1 - this.sky.state.dayFactor);
+    this.blenderProps.update(this.elapsed, 1 - this.sky.state.dayFactor, (x, y, z) =>
+      this.particles.spawnTorchEmber(x, y, z)
+    );
     this.particles.updateAmbient(dt, this.elapsed, focusPos, isDay, biome === 'forest' || biome === 'plains');
     this.particles.update(dt);
+
+    // Update screen-space sun position & visibility for god-ray / lens glare shader
+    this.sunProjVec.copy(this.camera.position).addScaledVector(this.sky.state.sunDirection, 120);
+    this.sunProjVec.project(this.camera);
+    const inFront = this.sunProjVec.z < 1.0 ? 1.0 : 0.0;
+    const sunSx = this.sunProjVec.x * 0.5 + 0.5;
+    const sunSy = this.sunProjVec.y * 0.5 + 0.5;
+    this.gradePass.uniforms.uSunScreenPos.value.set(sunSx, sunSy);
+    const lookAlign = Math.max(0, this.player.getLookDirection().dot(this.sky.state.sunDirection));
+    this.gradePass.uniforms.uSunVisibility.value =
+      inFront * Math.pow(lookAlign, 1.8) * this.sky.state.dayFactor * (this.mode === 'menu' ? 0.65 : 1.0);
+    this.gradePass.uniforms.uSunColor.value.copy(this.sky.state.sunColor);
 
     if (this.settings.bloomEnabled) {
       this.composer.render();
@@ -1137,6 +1183,7 @@ export class GameEngine {
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.clearWorldVisuals();
     this.blenderProps.dispose();
+    this.envRT.dispose();
     this.atlas.dispose();
     this.audio.dispose();
     this.renderer.dispose();
