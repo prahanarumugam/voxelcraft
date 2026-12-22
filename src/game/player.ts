@@ -53,6 +53,7 @@ export class PlayerController {
   private readonly avArmR: THREE.Mesh;
   private readonly avLegL: THREE.Mesh;
   private readonly avLegR: THREE.Mesh;
+  private readonly avCape: THREE.Mesh;
 
   // Held viewmodel
   public readonly handGroup = new THREE.Group();
@@ -121,45 +122,102 @@ export class PlayerController {
     camera.add(this.handGroup);
     scene.add(camera);
 
-    // Articulated 3D Voxel Explorer Avatar (visible in 3rd-person modes!)
-    const mk = (w: number, h: number, d: number, col: number, x: number, y: number, z: number) => {
+    // Handcrafted 3D Voxel Ranger / Adventurer Avatar (visible in 3rd-person modes!)
+    const mk = (w: number, h: number, d: number, col: number, x: number, y: number, z: number, rough = 0.82, metal = 0.06) => {
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(w, h, d),
-        new THREE.MeshStandardMaterial({ color: col, roughness: 0.85, metalness: 0.05 })
+        new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal })
       );
       m.position.set(x, y, z);
       m.castShadow = true;
       m.receiveShadow = true;
       return m;
     };
-    const skin = 0xdcb08a;
-    const hair = 0x3b281c;
-    const tunic = 0x2c6e78;
-    const belt = 0xc69f59;
-    const pants = 0x2b303a;
-    const boots = 0x3b2a1e;
+    const skin = 0xe3b892;
+    const hairDark = 0x3b2416;
+    const hairMid = 0x5c3822;
+    const jacket = 0x314a3e;     // rugged forest-ranger coat
+    const jacketTrim = 0x456656; // collar & lapel accent
+    const leather = 0x6b4528;    // warm brown leather
+    const leatherDark = 0x472d19;
+    const brass = 0xd6ad58;      // muted gold buckle & clasp
+    const scarf = 0x8f342d;      // deep crimson explorer scarf
+    const pants = 0x363b42;      // slate-charcoal trousers
+    const boot = 0x543822;       // warm adventurer leather boots
+    const eyeWhite = 0xf4f6f8;
+    const eyeIris = 0x268a9c;
 
-    // Torso & belt
-    this.avatarGroup.add(mk(0.48, 0.64, 0.26, tunic, 0, 1.04, 0));
-    this.avatarGroup.add(mk(0.5, 0.08, 0.28, belt, 0, 0.78, 0));
+    // Torso — layered ranger jacket, chest strap, scarf collar, pouches & brass buckle
+    this.avatarGroup.add(mk(0.48, 0.64, 0.26, jacket, 0, 1.04, 0));
+    this.avatarGroup.add(mk(0.12, 0.56, 0.275, jacketTrim, 0, 1.04, -0.005)); // inner vest line
+    this.avatarGroup.add(mk(0.48, 0.09, 0.28, leatherDark, 0, 0.78, 0)); // waist belt
+    this.avatarGroup.add(mk(0.11, 0.1, 0.04, brass, 0, 0.78, -0.15, 0.3, 0.85)); // brass buckle
+    this.avatarGroup.add(mk(0.1, 0.12, 0.08, leather, -0.2, 0.76, -0.11)); // belt pouch L
+    this.avatarGroup.add(mk(0.08, 0.11, 0.08, leather, 0.2, 0.76, -0.11)); // belt pouch R
 
-    // Head + hair + eyes
-    this.avHead = mk(0.44, 0.44, 0.44, skin, 0, 1.58, 0);
-    this.avHead.add(mk(0.46, 0.14, 0.46, hair, 0, 0.18, 0));
-    this.avHead.add(mk(0.46, 0.2, 0.1, hair, 0, 0.04, 0.19)); // back hair
-    this.avHead.add(mk(0.08, 0.06, 0.04, 0x1a1d24, -0.1, 0.02, -0.22)); // left eye
-    this.avHead.add(mk(0.08, 0.06, 0.04, 0x1a1d24, 0.1, 0.02, -0.22)); // right eye
+    // Diagonal leather chest bandolier
+    const strap = mk(0.09, 0.68, 0.285, leather, 0, 1.05, 0);
+    strap.rotation.z = 0.55;
+    this.avatarGroup.add(strap);
+
+    // Cozy crimson scarf wrapping neck
+    this.avatarGroup.add(mk(0.5, 0.11, 0.3, scarf, 0, 1.35, 0, 0.92));
+    this.avatarGroup.add(mk(0.11, 0.22, 0.05, scarf, 0.14, 1.24, -0.16, 0.92)); // scarf tail
+
+    // Explorer leather backpack + bedroll on the back!
+    const pack = mk(0.38, 0.44, 0.18, leather, 0, 1.06, 0.21, 0.88);
+    pack.add(mk(0.32, 0.16, 0.08, leatherDark, 0, 0.08, 0.1)); // front flap
+    pack.add(mk(0.07, 0.06, 0.04, brass, 0, 0.02, 0.14, 0.3, 0.85)); // brass clasp
+    pack.add(mk(0.42, 0.14, 0.14, 0x9c8f73, 0, 0.27, 0.01, 0.95)); // rolled canvas bedroll
+    this.avatarGroup.add(pack);
+
+    // Flowing weathered forest-green cape anchored below shoulders
+    this.avCape = mk(0.44, 0.56, 0.03, 0x26382f, 0, 0.96, 0.15, 0.95);
+    this.avCape.add(mk(0.44, 0.05, 0.036, brass, 0, -0.26, 0, 0.45, 0.65)); // gold trim hem
+    this.avatarGroup.add(this.avCape);
+
+    // Detailed head: layered chestnut hair, sideburns, swept fringe, expressive white+teal eyes & brows
+    this.avHead = mk(0.44, 0.44, 0.44, skin, 0, 1.59, 0, 0.78);
+    this.avHead.add(mk(0.47, 0.13, 0.47, hairDark, 0, 0.18, 0.01, 0.9)); // crown
+    this.avHead.add(mk(0.47, 0.26, 0.11, hairDark, 0, 0.06, 0.19, 0.9)); // back hair
+    this.avHead.add(mk(0.24, 0.08, 0.08, hairMid, -0.09, 0.13, -0.21, 0.88)); // swept fringe
+    this.avHead.add(mk(0.16, 0.06, 0.07, hairDark, 0.12, 0.14, -0.21, 0.9));
+    this.avHead.add(mk(0.06, 0.18, 0.12, hairDark, -0.22, 0.07, -0.04, 0.9)); // sideburn L
+    this.avHead.add(mk(0.06, 0.18, 0.12, hairDark, 0.22, 0.07, -0.04, 0.9)); // sideburn R
+    // Eyebrows
+    this.avHead.add(mk(0.1, 0.025, 0.03, hairDark, -0.1, 0.06, -0.22));
+    this.avHead.add(mk(0.1, 0.025, 0.03, hairDark, 0.1, 0.06, -0.22));
+    // Expressive eyes (white sclera + teal iris)
+    this.avHead.add(mk(0.1, 0.065, 0.02, eyeWhite, -0.1, 0.01, -0.22, 0.3));
+    this.avHead.add(mk(0.05, 0.055, 0.026, eyeIris, -0.09, 0.01, -0.224, 0.25));
+    this.avHead.add(mk(0.1, 0.065, 0.02, eyeWhite, 0.1, 0.01, -0.22, 0.3));
+    this.avHead.add(mk(0.05, 0.055, 0.026, eyeIris, 0.09, 0.01, -0.224, 0.25));
+    // Subtle smile / jaw accent
+    this.avHead.add(mk(0.1, 0.024, 0.02, 0x9c6e52, 0, -0.12, -0.22));
     this.avatarGroup.add(this.avHead);
 
-    // Arms & legs
-    this.avArmL = mk(0.19, 0.6, 0.19, skin, -0.34, 1.04, 0);
-    this.avArmL.add(mk(0.21, 0.28, 0.21, tunic, 0, 0.16, 0));
-    this.avArmR = mk(0.19, 0.6, 0.19, skin, 0.34, 1.04, 0);
-    this.avArmR.add(mk(0.21, 0.28, 0.21, tunic, 0, 0.16, 0));
-    this.avLegL = mk(0.22, 0.72, 0.22, pants, -0.12, 0.36, 0);
-    this.avLegL.add(mk(0.23, 0.18, 0.24, boots, 0, -0.27, -0.01));
-    this.avLegR = mk(0.22, 0.72, 0.22, pants, 0.12, 0.36, 0);
-    this.avLegR.add(mk(0.23, 0.18, 0.24, boots, 0, -0.27, -0.01));
+    // Arms with shoulder pauldrons, rolled sleeves & leather bracers/gauntlets
+    const buildArm = (x: number) => {
+      const arm = mk(0.18, 0.6, 0.18, skin, x, 1.04, 0, 0.8);
+      arm.add(mk(0.21, 0.26, 0.21, jacket, 0, 0.17, 0)); // upper sleeve
+      arm.add(mk(0.23, 0.12, 0.23, leather, 0, 0.26, 0)); // shoulder pauldron
+      arm.add(mk(0.2, 0.17, 0.2, leatherDark, 0, -0.12, 0)); // leather forearm bracer
+      return arm;
+    };
+    this.avArmL = buildArm(-0.34);
+    this.avArmR = buildArm(0.34);
+
+    // Legs with slate trousers, knee pads & laced brown adventurer boots
+    const buildLeg = (x: number) => {
+      const leg = mk(0.21, 0.72, 0.21, pants, x, 0.36, 0, 0.88);
+      leg.add(mk(0.22, 0.1, 0.05, leatherDark, 0, 0.02, -0.1)); // knee pad
+      leg.add(mk(0.23, 0.2, 0.24, boot, 0, -0.26, -0.015, 0.8)); // boot cuff
+      leg.add(mk(0.23, 0.05, 0.25, leatherDark, 0, -0.34, -0.015, 0.9)); // thick sole
+      return leg;
+    };
+    this.avLegL = buildLeg(-0.12);
+    this.avLegR = buildLeg(0.12);
+
     this.avatarGroup.add(this.avArmL, this.avArmR, this.avLegL, this.avLegR);
     this.avatarGroup.visible = false;
     scene.add(this.avatarGroup);
@@ -637,6 +695,8 @@ export class PlayerController {
       this.avLegR.rotation.x = -limbSwing;
       this.avArmL.rotation.x = -limbSwing * 0.85;
       this.avArmR.rotation.x = this.swingTime > 0 ? -Math.sin((1 - this.swingTime / 0.24) * Math.PI) * 1.4 : limbSwing * 0.85;
+      // Gentle cape billow when running/flying
+      this.avCape.rotation.x = 0.08 + Math.min(0.55, horizSpeed * 0.06) + Math.sin(this.bobPhase * 0.8) * 0.05;
 
       const lookDir = this.getLookDirection();
       const targetDist = 4.2;
