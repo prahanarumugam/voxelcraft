@@ -1,9 +1,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
 
-uniform vec3 shallow_color : source_color = vec3(0.11, 0.44, 0.52);
-uniform vec3 deep_color : source_color = vec3(0.03, 0.14, 0.24);
-uniform vec3 sky_color : source_color = vec3(0.76, 0.87, 0.96);
+uniform vec3 shallow_color : source_color = vec3(0.09, 0.56, 0.64);
+uniform vec3 deep_color : source_color = vec3(0.02, 0.16, 0.30);
+uniform vec3 sky_color : source_color = vec3(0.68, 0.83, 0.97);
 uniform vec3 sun_dir = vec3(0.55, 0.48, 0.35);
 
 varying vec3 v_world_pos;
@@ -28,7 +28,7 @@ float fbm(vec2 p) {
 	float a = 0.5;
 	for (int i = 0; i < 4; i++) {
 		v += a * noise(p);
-		p *= 2.03;
+		p *= 2.04;
 		a *= 0.5;
 	}
 	return v;
@@ -36,7 +36,8 @@ float fbm(vec2 p) {
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	float wave = sin(wp.x * 1.1 + TIME * 1.6) * cos(wp.z * 0.9 + TIME * 1.2) * 0.035;
+	float wave = sin(wp.x * 1.15 + TIME * 1.7) * cos(wp.z * 0.95 + TIME * 1.3) * 0.04;
+	wave += sin((wp.x + wp.z) * 0.65 - TIME * 1.1) * 0.018;
 	if (NORMAL.y > 0.5) {
 		VERTEX.y += wave;
 	}
@@ -44,26 +45,38 @@ void vertex() {
 }
 
 void fragment() {
-	float e = 0.08;
-	float h0 = fbm(v_world_pos.xz * 0.7 + TIME * vec2(0.14, 0.09));
-	float hx = fbm((v_world_pos.xz + vec2(e, 0.0)) * 0.7 + TIME * vec2(0.14, 0.09));
-	float hz = fbm((v_world_pos.xz + vec2(0.0, e)) * 0.7 + TIME * vec2(0.14, 0.09));
-	vec3 ripple = normalize(vec3((h0 - hx) * 1.8, 1.0, (h0 - hz) * 1.8));
+	float e = 0.07;
+	vec2 uv1 = v_world_pos.xz * 0.68 + TIME * vec2(0.13, 0.08);
+	vec2 uv2 = v_world_pos.xz * 1.35 - TIME * vec2(0.09, 0.11);
+	float h0 = (fbm(uv1) * 0.65 + fbm(uv2) * 0.35);
+	float hx = (fbm(uv1 + vec2(e, 0.0)) * 0.65 + fbm(uv2 + vec2(e, 0.0)) * 0.35);
+	float hz = (fbm(uv1 + vec2(0.0, e)) * 0.65 + fbm(uv2 + vec2(0.0, e)) * 0.35);
+
+	vec3 ripple = normalize(vec3((h0 - hx) * 2.1, 1.0, (h0 - hz) * 2.1));
 	vec3 view_dir = normalize(CAMERA_POSITION_WORLD - v_world_pos);
-	float fresnel = clamp(0.08 + 0.92 * pow(1.0 - max(dot(ripple, view_dir), 0.0), 3.4), 0.0, 0.94);
+	float ndv = max(dot(ripple, view_dir), 0.0);
+	float fresnel = clamp(0.07 + 0.93 * pow(1.0 - ndv, 3.6), 0.0, 0.95);
 
+	// Reflected sky + soft drifting clouds
 	vec3 refl_dir = reflect(-view_dir, ripple);
-	float cloud = smoothstep(0.42, 0.78, fbm(refl_dir.xz / max(0.15, refl_dir.y + 0.2) * 1.3 + TIME * 0.02));
-	vec3 refl_col = mix(sky_color, vec3(1.0, 0.99, 0.96), cloud * 0.72);
-	vec3 body = mix(deep_color, shallow_color, 0.4 + h0 * 0.35);
-	vec3 final_col = mix(body, refl_col, fresnel * 0.9);
+	float cloud = smoothstep(0.42, 0.78, fbm(refl_dir.xz / max(0.15, refl_dir.y + 0.22) * 1.25 + TIME * 0.022));
+	vec3 refl_col = mix(sky_color, vec3(1.0, 0.98, 0.94), cloud * 0.76);
 
+	// Shimmering turquoise body + subtle crest caustic glint
+	vec3 body = mix(deep_color, shallow_color, clamp(0.32 + h0 * 0.55, 0.0, 1.0));
+	float caustic = smoothstep(0.64, 0.84, h0) * 0.16;
+	body += vec3(0.45, 0.88, 0.95) * caustic;
+
+	vec3 final_col = mix(body, refl_col, fresnel * 0.88);
+
+	// Dual sun glints (sharp + broad halo)
 	vec3 h_vec = normalize(normalize(sun_dir) + view_dir);
-	float spec = pow(max(dot(ripple, h_vec), 0.0), 140.0);
-	final_col += vec3(1.0, 0.95, 0.82) * spec * 2.0;
+	float spec_sharp = pow(max(dot(ripple, h_vec), 0.0), 180.0);
+	float spec_broad = pow(max(dot(ripple, h_vec), 0.0), 28.0);
+	final_col += vec3(1.0, 0.96, 0.86) * (spec_sharp * 2.4 + spec_broad * 0.22);
 
 	ALBEDO = final_col;
-	ROUGHNESS = 0.06;
-	METALLIC = 0.1;
-	ALPHA = mix(0.50, 0.88, fresnel);
+	ROUGHNESS = 0.05;
+	METALLIC = 0.08;
+	ALPHA = mix(0.48, 0.90, fresnel);
 }

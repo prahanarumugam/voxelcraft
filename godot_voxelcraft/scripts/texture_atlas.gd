@@ -3,17 +3,18 @@ class_name VoxelTextureAtlas
 ## Procedural pixel-art texture atlas for native Godot 4.
 ## Generates crisp 16x16 tiles for EVERY block in BlockRegistry (zero external PNG dependency).
 
-const TILE := 16
+const TILE := 32
 const COLS := 8
 const ROWS := 4
 const ATLAS_W := TILE * COLS
 const ATLAS_H := TILE * ROWS
 
-var texture: ImageTexture
+var texture: Texture2D
+var normal_texture: Texture2D
+var roughness_texture: Texture2D
 var tile_index: Dictionary = {} # tile_name -> int
 
 func _init() -> void:
-	var img := Image.create(ATLAS_W, ATLAS_H, false, Image.FORMAT_RGBA8)
 	var names := [
 		"grass_top", "grass_side", "dirt", "stone", "cobblestone", "sand", "log_side", "log_top",
 		"planks", "leaves", "spruce_side", "spruce_leaves", "glass", "coal_ore", "iron_ore", "gold_ore",
@@ -22,12 +23,26 @@ func _init() -> void:
 	]
 	for i in range(names.size()):
 		tile_index[names[i]] = i
+
+	var alb_path := "res://assets/textures/voxel_atlas_albedo.png"
+	var nrm_path := "res://assets/textures/voxel_atlas_normal.png"
+	var rgh_path := "res://assets/textures/voxel_atlas_roughness.png"
+	if ResourceLoader.exists(alb_path):
+		texture = load(alb_path)
+		if ResourceLoader.exists(nrm_path):
+			normal_texture = load(nrm_path)
+		if ResourceLoader.exists(rgh_path):
+			roughness_texture = load(rgh_path)
+		return
+
+	# Fallback procedural generation if PNGs are missing
+	var img := Image.create(ATLAS_W, ATLAS_H, false, Image.FORMAT_RGBA8)
+	for i in range(names.size()):
 		var ox := (i % COLS) * TILE
 		var oy := (i / COLS) * TILE
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 1337 + i * 97
 		_draw_tile(img, names[i], ox, oy, rng)
-
 	texture = ImageTexture.create_from_image(img)
 
 func get_uv_rect(tile_name: String) -> Rect2:

@@ -31,11 +31,13 @@ static func _is_submerged_flora(bid: int) -> bool:
 static func build_chunk_arrays(world: WorldData, cpos: Vector2i, atlas: VoxelTextureAtlas) -> Dictionary:
 	var o_verts := PackedVector3Array()
 	var o_norms := PackedVector3Array()
+	var o_tangs := PackedFloat32Array()
 	var o_uvs := PackedVector2Array()
 	var o_cols := PackedColorArray()
 
 	var c_verts := PackedVector3Array()
 	var c_norms := PackedVector3Array()
+	var c_tangs := PackedFloat32Array()
 	var c_uvs := PackedVector2Array()
 	var c_cols := PackedColorArray()
 
@@ -101,6 +103,7 @@ static func build_chunk_arrays(world: WorldData, cpos: Vector2i, atlas: VoxelTex
 						Vector2(rect.position.x, rect.position.y),
 					]
 					var pts := [p0, p1, p2, p3]
+					var t_dir := (p1 - p0).normalized()
 					# Godot 4 CLOCKWISE front-face winding
 					var tris := [0, 2, 1, 0, 3, 2] if (aos[0] + aos[2] > aos[1] + aos[3]) else [1, 3, 2, 1, 0, 3]
 					for ti in tris:
@@ -113,18 +116,20 @@ static func build_chunk_arrays(world: WorldData, cpos: Vector2i, atlas: VoxelTex
 						elif is_cut:
 							c_verts.append(pts[ti])
 							c_norms.append(n)
+							c_tangs.append(t_dir.x); c_tangs.append(t_dir.y); c_tangs.append(t_dir.z); c_tangs.append(1.0)
 							c_uvs.append(fuv[ti])
 							c_cols.append(vc)
 						else:
 							o_verts.append(pts[ti])
 							o_norms.append(n)
+							o_tangs.append(t_dir.x); o_tangs.append(t_dir.y); o_tangs.append(t_dir.z); o_tangs.append(1.0)
 							o_uvs.append(fuv[ti])
 							o_cols.append(vc)
 
 	return {
 		"cpos": cpos,
-		"opaque": [o_verts, o_norms, o_uvs, o_cols],
-		"cutout": [c_verts, c_norms, c_uvs, c_cols],
+		"opaque": [o_verts, o_norms, o_uvs, o_cols, o_tangs],
+		"cutout": [c_verts, c_norms, c_uvs, c_cols, c_tangs],
 		"water": [w_verts, w_norms, w_cols],
 	}
 
@@ -139,6 +144,8 @@ static func _make_array_mesh(data: Array, with_uv: bool) -> ArrayMesh:
 	if with_uv:
 		arr[Mesh.ARRAY_TEX_UV] = data[2]
 		arr[Mesh.ARRAY_COLOR] = data[3]
+		if data.size() > 4 and data[4].size() == verts.size() * 4:
+			arr[Mesh.ARRAY_TANGENT] = data[4]
 	else:
 		arr[Mesh.ARRAY_COLOR] = data[2]
 	var am := ArrayMesh.new()

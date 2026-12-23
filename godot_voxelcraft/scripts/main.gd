@@ -58,14 +58,26 @@ func _setup_materials() -> void:
 
 	opaque_mat = StandardMaterial3D.new()
 	opaque_mat.albedo_texture = atlas.texture
+	if atlas.normal_texture:
+		opaque_mat.normal_enabled = true
+		opaque_mat.normal_texture = atlas.normal_texture
+		opaque_mat.normal_scale = 0.72
+	if atlas.roughness_texture:
+		opaque_mat.roughness_texture = atlas.roughness_texture
+		opaque_mat.roughness = 1.0
+	else:
+		opaque_mat.roughness = 0.88
 	opaque_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	opaque_mat.vertex_color_use_as_albedo = true
-	opaque_mat.roughness = 0.88
-	opaque_mat.metallic = 0.02
+	opaque_mat.metallic = 0.04
 	opaque_mat.emission_enabled = false
 
 	cutout_mat = StandardMaterial3D.new()
 	cutout_mat.albedo_texture = atlas.texture
+	if atlas.normal_texture:
+		cutout_mat.normal_enabled = true
+		cutout_mat.normal_texture = atlas.normal_texture
+		cutout_mat.normal_scale = 0.45
 	cutout_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	cutout_mat.vertex_color_use_as_albedo = true
 	cutout_mat.roughness = 0.82
@@ -98,12 +110,18 @@ func _setup_environment() -> void:
 	env.ambient_light_color = Color(0.55, 0.66, 0.80)
 	env.ambient_light_energy = 0.56
 
-	# Clean ACES tonemapping — zero whiteout overexposure
+	# Clean ACES tonemapping — crisp daylight, rich contrast
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = 0.94
 
-	# Disable bloom wash entirely for crisp daylight voxel terrain
-	env.glow_enabled = false
+	# Selective HDR glow — ONLY bright flames, lanterns & sun glints bloom (zero terrain whiteout!)
+	env.glow_enabled = true
+	env.glow_normalized = true
+	env.glow_hdr_threshold = 1.35
+	env.glow_hdr_scale = 1.6
+	env.glow_intensity = 0.24
+	env.glow_bloom = 0.08
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 
 	# Lightweight soft SSAO & standard distance fog
 	env.ssao_enabled = true
