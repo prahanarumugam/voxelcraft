@@ -22,8 +22,8 @@ var queue_mutex := Mutex.new()
 var chunk_mutex := Mutex.new()
 var active_tasks: Array[int] = []
 var chunk_errors := 0
-var render_distance := 4
-const MAX_UPLOADS_PER_FRAME := 2
+var render_distance := 6
+const MAX_UPLOADS_PER_FRAME := 6
 
 var props_root: Node3D
 var ui: CanvasLayer
@@ -122,8 +122,8 @@ func _setup_environment() -> void:
 	env.volumetric_fog_enabled = false
 
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.56, 0.72, 0.88)
-	env.fog_density = 0.0022
+	env.fog_light_color = Color(0.56, 0.74, 0.90)
+	env.fog_density = 0.0046
 	env.fog_aerial_perspective = 0.0
 
 	env.adjustment_enabled = true
@@ -169,11 +169,13 @@ func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, ent
 	player.hunger = 20.0
 	player.oxygen = 10.0
 
-	# Synchronously build only the tiny 3x3 spawn area so first frame is instant; rest streams off-thread!
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	# Synchronously build the 5x5 spawn region (with neighbor data ready) so spawn has zero holes or cliff walls
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
+			world.generate_chunk(Vector2i(dx, dz))
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
 			var cpos := Vector2i(dx, dz)
-			world.generate_chunk(cpos)
 			var payload := ChunkMesher.build_chunk_arrays(world, cpos, atlas)
 			var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
 			add_child(cn)
@@ -223,7 +225,12 @@ func _worker_build_chunk(cpos: Vector2i) -> void:
 		chunk_errors += 1
 		return
 	chunk_mutex.lock()
+	# Always ensure cardinal neighbor chunks exist BEFORE meshing so we never emit vertical void cliff walls!
 	world.generate_chunk(cpos)
+	world.generate_chunk(cpos + Vector2i(1, 0))
+	world.generate_chunk(cpos + Vector2i(-1, 0))
+	world.generate_chunk(cpos + Vector2i(0, 1))
+	world.generate_chunk(cpos + Vector2i(0, -1))
 	var payload := ChunkMesher.build_chunk_arrays(world, cpos, atlas)
 	chunk_mutex.unlock()
 	queue_mutex.lock()
@@ -237,11 +244,20 @@ func _exit_tree() -> void:
 	active_tasks.clear()
 
 func _flush_chunk_uploads() -> void:
+	var pcx := floori(player.global_position.x / BlockRegistry.CHUNK_SIZE)
+	var pcz := floori(player.global_position.z / BlockRegistry.CHUNK_SIZE)
 	var uploaded := 0
 	while uploaded < MAX_UPLOADS_PER_FRAME:
 		var payload: Dictionary = {}
 		queue_mutex.lock()
 		if ready_uploads.size() > 0:
+			ready_uploads.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+				var ca: Vector2i = a["cpos"]
+				var cb: Vector2i = b["cpos"]
+				var da := (ca.x - pcx) * (ca.x - pcx) + (ca.y - pcz) * (ca.y - pcz)
+				var db := (cb.x - pcx) * (cb.x - pcx) + (cb.y - pcz) * (cb.y - pcz)
+				return da < db
+			)
 			payload = ready_uploads.pop_front()
 		queue_mutex.unlock()
 		if payload.is_empty():

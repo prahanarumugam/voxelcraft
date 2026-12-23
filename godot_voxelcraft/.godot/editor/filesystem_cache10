@@ -1,5 +1,5 @@
 6d3b77f294a95ad2bb592a87da89201d
-::res://::1798031029
+::res://::1798031412
 README_GODOT.md::TextFile::-1::1798029401::0::1::::<><><>0<>0<><>::
 ::res://assets/::1798030341
 ::res://assets/models/::1798030404
@@ -14,7 +14,7 @@ diamond.glb::PackedScene::8547183345591857170::1798030314::1798030405::1::::<><>
 ingot.glb::PackedScene::2889662424640557721::1798030314::1798030405::1::::<><><>0<>0<>e5f82a5eb4a3cf7dd616bde2f1aed266<>res://.godot/imported/ingot.glb-207ff7671d2983b0fe7d43d6698250a3.scn::
 steak.glb::PackedScene::1349490934227220288::1798030314::1798030405::1::::<><><>0<>0<>ac1d2862b5c51cf09bbe9658f8ea4c3f<>res://.godot/imported/steak.glb-1b242a22d9c956342f6bd4c41ee9a077.scn::
 stick.glb::PackedScene::5446253520954646841::1798030314::1798030405::1::::<><><>0<>0<>75339e077e31ac013a6503964e06003d<>res://.godot/imported/stick.glb-de5a446ff50ad4dc51cd7503b662f056.scn::
-torch.glb::PackedScene::7031543263507184057::1798030314::1798030405::1::::<><><>0<>0<>6c896cb8f1e1572398e4fbdad76972d4<>res://.godot/imported/torch.glb-b5f98da500a29b458357dcb4fdbf61f4.scn::
+torch.glb::PackedScene::7031543263507184057::1798031768::1798031815::1::::<><><>0<>0<>6c896cb8f1e1572398e4fbdad76972d4<>res://.godot/imported/torch.glb-b5f98da500a29b458357dcb4fdbf61f4.scn::
 totem.glb::PackedScene::5508385432453835530::1798030956::1798030992::1::::<><><>0<>0<>a16eb51a5b0da2b496a870dd8cb95afa<>res://.godot/imported/totem.glb-6c52cbcbb8af8fd94a16797378c1ee0e.scn::
 wool.glb::PackedScene::8472118363316870762::1798030314::1798030405::1::::<><><>0<>0<>8dfd322d314c7f1ce227cfdfe587c7eb<>res://.godot/imported/wool.glb-92d5ee146063bef34588b1e350ee8288.scn::
 ::res://assets/models/mobs/::1798030405
@@ -33,11 +33,11 @@ main.tscn::PackedScene::-1::1797948696::0::1::::<><><>0<>0<><>::res://scripts/ma
 ::res://scripts/::1798028216
 block_registry.gd::GDScript::4583468728902173077::1797948784::0::1::::<>Node<><>0<>0<><>::
 chunk_mesh.gd::GDScript::8238050584380731249::1798030364::0::1::::ChunkMesher<>RefCounted<><>0<>0<><>::
-main.gd::GDScript::193336632296304006::1798030974::0::1::::<>Node3D<><>0<>0<><>::
+main.gd::GDScript::193336632296304006::1798031768::0::1::::<>Node3D<><>0<>0<><>::
 mob.gd::GDScript::8242703348511853849::1797948830::0::1::::VoxelMob<>CharacterBody3D<><>0<>0<><>::
-player.gd::GDScript::4541202652364025561::1798027782::0::1::::VoxelPlayer<>CharacterBody3D<><>0<>0<><>::
+player.gd::GDScript::4541202652364025561::1798031776::0::1::::VoxelPlayer<>CharacterBody3D<><>0<>0<><>::
 texture_atlas.gd::GDScript::1798210226676643641::1798030363::0::1::::VoxelTextureAtlas<>RefCounted<><>0<>0<><>::
-ui_manager.gd::GDScript::8739232687715648735::1798027783::0::1::::<>CanvasLayer<><>0<>0<><>::
+ui_manager.gd::GDScript::8739232687715648735::1798031243::0::1::::<>CanvasLayer<><>0<>0<><>::
 world_data.gd::GDScript::598285029771650277::1797948785::0::1::::WorldData<>RefCounted<><>0<>0<><>::
 ::res://shaders/::1798030992
 sky.gdshader::Shader::740655728610404455::1798030974::0::1::::<><><>0<>0<><>::

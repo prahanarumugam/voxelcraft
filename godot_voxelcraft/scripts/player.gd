@@ -121,6 +121,14 @@ func update_held_visual() -> void:
 			if scn is PackedScene:
 				held_model = scn.instantiate()
 				held_model.rotation = Vector3(0.1, -1.2, 0.05)
+				if iid == "torch":
+					var tlight := OmniLight3D.new()
+					tlight.light_color = Color(1.0, 0.62, 0.24)
+					tlight.light_energy = 1.65
+					tlight.omni_range = 10.5
+					tlight.shadow_enabled = false
+					tlight.position = Vector3(0.0, 0.42, 0.0)
+					held_model.add_child(tlight)
 				hand_pivot.add_child(held_model)
 				return
 	if iid.is_valid_int():
