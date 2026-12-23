@@ -35,6 +35,12 @@ var hunger_bar: ProgressBar
 var hunger_val_label: Label
 var oxygen_label: Label
 var hotbar_slots: Array[Dictionary] = []
+var inv_slots: Array[Dictionary] = []
+var inv_selected_slot := -1
+var inv_inspect_icon: TextureRect
+var inv_inspect_name: Label
+var inv_inspect_meta: Label
+var inv_mode_badge: Label
 var icon_cache: Dictionary = {}
 
 func setup(p_game: Node3D) -> void:
@@ -511,23 +517,361 @@ func _build_inventory() -> void:
 	inv_root.visible = false
 	add_child(inv_root)
 
-	var p := _make_panel(Vector2(260, 110), Vector2(760, 480), 22)
-	inv_root.add_child(p)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	p.add_child(vb)
+	# Soft dark backdrop scrim
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.04, 0.06, 0.62)
+	inv_root.add_child(dim)
 
+	# Properly centered two-column Dark-and-Gold container (never clips off-screen!)
+	var p := _make_panel(Vector2.ZERO, Vector2(856, 488), 20)
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p.offset_left = -428
+	p.offset_right = 428
+	p.offset_top = -244
+	p.offset_bottom = 244
+	inv_root.add_child(p)
+
+	var main_vb := VBoxContainer.new()
+	main_vb.add_theme_constant_override("separation", 14)
+	p.add_child(main_vb)
+
+	# Header bar
+	var hdr := HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 12)
+	main_vb.add_child(hdr)
+
+	var title_box := VBoxContainer.new()
+	title_box.add_theme_constant_override("separation", 2)
 	var t := Label.new()
-	t.text = "INVENTORY & CRAFTING (E to Close)"
+	t.text = "INVENTORY & CRAFTING"
 	t.add_theme_color_override("font_color", GOLD)
 	t.add_theme_font_size_override("font_size", 20)
-	vb.add_child(t)
+	title_box.add_child(t)
+	var sub := Label.new()
+	sub.text = "Click a slot to select & swap  •  Press E or Esc to close"
+	sub.add_theme_color_override("font_color", TEXT_MUTED)
+	sub.add_theme_font_size_override("font_size", 11)
+	title_box.add_child(sub)
+	hdr.add_child(title_box)
+
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(spacer)
+
+	inv_mode_badge = Label.new()
+	inv_mode_badge.text = "SURVIVAL"
+	inv_mode_badge.add_theme_color_override("font_color", GOLD)
+	inv_mode_badge.add_theme_font_size_override("font_size", 11)
+	var badge_p := PanelContainer.new()
+	var bsb := StyleBoxFlat.new()
+	bsb.bg_color = Color("#242014")
+	bsb.border_color = GOLD_DIM
+	bsb.set_border_width_all(1)
+	bsb.set_corner_radius_all(3)
+	bsb.content_margin_left = 10; bsb.content_margin_right = 10; bsb.content_margin_top = 4; bsb.content_margin_bottom = 4
+	badge_p.add_theme_stylebox_override("panel", bsb)
+	badge_p.add_child(inv_mode_badge)
+	hdr.add_child(badge_p)
+
+	var close_btn := _make_btn("×", func(): game.call("set_game_state", "playing"))
+	close_btn.custom_minimum_size = Vector2(36, 32)
+	hdr.add_child(close_btn)
+
+	# Gold hairline divider
+	var div_top := ColorRect.new()
+	div_top.custom_minimum_size = Vector2(0, 1)
+	div_top.color = Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.55)
+	main_vb.add_child(div_top)
+
+	# Two-column body
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 20)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_vb.add_child(body)
+
+	# LEFT COLUMN: 27-slot Backpack + 9-slot Hotbar
+	var left_vb := VBoxContainer.new()
+	left_vb.add_theme_constant_override("separation", 8)
+	body.add_child(left_vb)
+
+	var bp_lbl := Label.new()
+	bp_lbl.text = "BACKPACK"
+	bp_lbl.add_theme_color_override("font_color", TEXT_MUTED)
+	bp_lbl.add_theme_font_size_override("font_size", 11)
+	left_vb.add_child(bp_lbl)
+
+	var bp_grid := GridContainer.new()
+	bp_grid.columns = 9
+	bp_grid.add_theme_constant_override("h_separation", 6)
+	bp_grid.add_theme_constant_override("v_separation", 6)
+	left_vb.add_child(bp_grid)
+
+	inv_slots.clear()
+	inv_slots.resize(36)
+	var make_inv_slot := func(slot_idx: int, show_key: bool) -> PanelContainer:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(48, 48)
+		slot.add_theme_stylebox_override("panel", _slot_style(false))
+		slot.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+		var inner := Control.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(inner)
+
+		var icon := TextureRect.new()
+		icon.position = Vector2(7, 7)
+		icon.size = Vector2(34, 34)
+		icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(icon)
+
+		if show_key:
+			var kl := Label.new()
+			kl.text = str(slot_idx + 1)
+			kl.position = Vector2(3, 1)
+			kl.add_theme_font_size_override("font_size", 9)
+			kl.add_theme_color_override("font_color", Color(1, 1, 1, 0.40))
+			inner.add_child(kl)
+
+		var cnt := Label.new()
+		cnt.position = Vector2(22, 30)
+		cnt.size = Vector2(23, 16)
+		cnt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cnt.add_theme_font_size_override("font_size", 10)
+		cnt.add_theme_color_override("font_color", Color.WHITE)
+		inner.add_child(cnt)
+
+		var dur := ColorRect.new()
+		dur.position = Vector2(6, 42)
+		dur.size = Vector2(36, 3)
+		dur.color = Color("#5CD66D")
+		dur.visible = false
+		inner.add_child(dur)
+
+		slot.gui_input.connect(func(ev: InputEvent):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				_on_inv_slot_clicked(slot_idx)
+		)
+		slot.mouse_entered.connect(func(): _update_inv_inspector(slot_idx))
+		inv_slots[slot_idx] = {"panel": slot, "icon": icon, "count": cnt, "dur": dur}
+		return slot
+
+	for i in range(9, 36):
+		bp_grid.add_child(make_inv_slot.call(i, false))
+
+	var bp_sep := ColorRect.new()
+	bp_sep.custom_minimum_size = Vector2(0, 1)
+	bp_sep.color = BORDER_SOFT
+	left_vb.add_child(bp_sep)
+
+	var hb_lbl := Label.new()
+	hb_lbl.text = "HOTBAR  (1–9)"
+	hb_lbl.add_theme_color_override("font_color", GOLD_DIM)
+	hb_lbl.add_theme_font_size_override("font_size", 11)
+	left_vb.add_child(hb_lbl)
+
+	var hb_row := HBoxContainer.new()
+	hb_row.add_theme_constant_override("separation", 6)
+	left_vb.add_child(hb_row)
+	for i in range(9):
+		hb_row.add_child(make_inv_slot.call(i, true))
+
+	# Vertical divider
+	var v_div := ColorRect.new()
+	v_div.custom_minimum_size = Vector2(1, 0)
+	v_div.color = BORDER_SOFT
+	body.add_child(v_div)
+
+	# RIGHT COLUMN: Inspector card + Icon Crafting list
+	var right_vb := VBoxContainer.new()
+	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vb.add_theme_constant_override("separation", 10)
+	body.add_child(right_vb)
+
+	# Inspector card
+	var insp := PanelContainer.new()
+	var isb := StyleBoxFlat.new()
+	isb.bg_color = Color("#1A1E25")
+	isb.border_color = BORDER_SOFT
+	isb.set_border_width_all(1)
+	isb.set_corner_radius_all(4)
+	isb.set_content_margin_all(10)
+	insp.add_theme_stylebox_override("panel", isb)
+	var insp_hb := HBoxContainer.new()
+	insp_hb.add_theme_constant_override("separation", 12)
+	insp.add_child(insp_hb)
+
+	var ip_bg := PanelContainer.new()
+	ip_bg.custom_minimum_size = Vector2(52, 52)
+	ip_bg.add_theme_stylebox_override("panel", _slot_style(true))
+	inv_inspect_icon = TextureRect.new()
+	inv_inspect_icon.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+	inv_inspect_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	inv_inspect_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ip_bg.add_child(inv_inspect_icon)
+	insp_hb.add_child(ip_bg)
+
+	var itxt := VBoxContainer.new()
+	itxt.alignment = BoxContainer.ALIGNMENT_CENTER
+	itxt.add_theme_constant_override("separation", 2)
+	inv_inspect_name = Label.new()
+	inv_inspect_name.text = "Select an item"
+	inv_inspect_name.add_theme_color_override("font_color", TEXT_MAIN)
+	inv_inspect_name.add_theme_font_size_override("font_size", 15)
+	itxt.add_child(inv_inspect_name)
+	inv_inspect_meta = Label.new()
+	inv_inspect_meta.text = "Hover or click any slot"
+	inv_inspect_meta.add_theme_color_override("font_color", TEXT_MUTED)
+	inv_inspect_meta.add_theme_font_size_override("font_size", 11)
+	itxt.add_child(inv_inspect_meta)
+	insp_hb.add_child(itxt)
+	right_vb.add_child(insp)
+
+	var cr_lbl := Label.new()
+	cr_lbl.text = "CRAFTING RECIPES"
+	cr_lbl.add_theme_color_override("font_color", GOLD)
+	cr_lbl.add_theme_font_size_override("font_size", 11)
+	right_vb.add_child(cr_lbl)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_vb.add_child(scroll)
+
+	var cr_list := VBoxContainer.new()
+	cr_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cr_list.add_theme_constant_override("separation", 6)
+	scroll.add_child(cr_list)
 
 	for r in BlockRegistry.recipes:
-		vb.add_child(_make_btn("Craft: " + r["name"], func():
-			game.player.inventory[game.player.selected_slot] = {"id": r["result"], "count": r["count"]}
-			game.player.update_held_visual()
-		))
+		var card := PanelContainer.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = BG_SLOT
+		csb.border_color = BORDER_SOFT
+		csb.set_border_width_all(1)
+		csb.set_corner_radius_all(4)
+		csb.content_margin_left = 8; csb.content_margin_right = 8; csb.content_margin_top = 6; csb.content_margin_bottom = 6
+		card.add_theme_stylebox_override("panel", csb)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		card.add_child(row)
+
+		var ric := TextureRect.new()
+		ric.texture = _get_item_icon(str(r["result"]))
+		ric.custom_minimum_size = Vector2(30, 30)
+		ric.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+		ric.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ric.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		row.add_child(ric)
+
+		var rvb := VBoxContainer.new()
+		rvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rvb.add_theme_constant_override("separation", 1)
+		var rn := Label.new()
+		rn.text = r["name"]
+		rn.add_theme_color_override("font_color", TEXT_MAIN)
+		rn.add_theme_font_size_override("font_size", 12)
+		rvb.add_child(rn)
+
+		var req_parts: Array[String] = []
+		var req_dict: Dictionary = r.get("req", {})
+		for k in req_dict.keys():
+			req_parts.append("%dx %s" % [int(req_dict[k]), BlockRegistry.get_item_name(str(k))])
+		var rd := Label.new()
+		rd.text = " + ".join(req_parts)
+		rd.add_theme_color_override("font_color", TEXT_MUTED)
+		rd.add_theme_font_size_override("font_size", 10)
+		rvb.add_child(rd)
+		row.add_child(rvb)
+
+		var cbtn := _make_btn("CRAFT", func():
+			_craft_recipe(r)
+		, true)
+		cbtn.custom_minimum_size = Vector2(64, 28)
+		cbtn.add_theme_font_size_override("font_size", 11)
+		row.add_child(cbtn)
+		cr_list.add_child(card)
+
+func _on_inv_slot_clicked(idx: int) -> void:
+	if not game or not game.player:
+		return
+	var pl: VoxelPlayer = game.player
+	if inv_selected_slot == -1:
+		inv_selected_slot = idx
+	elif inv_selected_slot == idx:
+		inv_selected_slot = -1
+	else:
+		var tmp: Dictionary = pl.inventory[inv_selected_slot]
+		pl.inventory[inv_selected_slot] = pl.inventory[idx]
+		pl.inventory[idx] = tmp
+		inv_selected_slot = -1
+		pl.update_held_visual()
+	_update_inv_inspector(idx)
+	_refresh_inventory_grid()
+
+func _craft_recipe(r: Dictionary) -> void:
+	if not game or not game.player:
+		return
+	var pl: VoxelPlayer = game.player
+	var target := pl.selected_slot
+	for i in range(pl.inventory.size()):
+		if str(pl.inventory[i].get("id", "")) == "":
+			target = i
+			break
+	pl.inventory[target] = {"id": str(r["result"]), "count": int(r["count"])}
+	pl.update_held_visual()
+	_update_inv_inspector(target)
+	_refresh_inventory_grid()
+
+func _update_inv_inspector(idx: int) -> void:
+	if not game or not game.player or idx < 0 or idx >= 36:
+		return
+	var s: Dictionary = game.player.inventory[idx]
+	var iid: String = str(s.get("id", ""))
+	if iid == "":
+		inv_inspect_icon.visible = false
+		inv_inspect_name.text = "Empty Slot"
+		inv_inspect_meta.text = "Slot %d  •  Click another item to move here" % (idx + 1)
+		return
+	inv_inspect_icon.texture = _get_item_icon(iid)
+	inv_inspect_icon.visible = true
+	inv_inspect_name.text = BlockRegistry.get_item_name(iid)
+	var cat := "Block" if iid.is_valid_int() else ("Tool" if (BlockRegistry.item_defs.has(iid) and BlockRegistry.item_defs[iid].has("tool")) else ("Food" if (BlockRegistry.item_defs.has(iid) and BlockRegistry.item_defs[iid].has("food")) else "Item"))
+	inv_inspect_meta.text = "%s  •  Qty: %d  •  Slot %d" % [cat, int(s.get("count", 0)), idx + 1]
+
+func _refresh_inventory_grid() -> void:
+	if not game or not game.player or inv_slots.size() < 36:
+		return
+	var pl: VoxelPlayer = game.player
+	if inv_mode_badge:
+		inv_mode_badge.text = pl.play_mode.to_upper()
+	for i in range(36):
+		var slot: Dictionary = inv_slots[i]
+		var s: Dictionary = pl.inventory[i]
+		var is_sel := (i == inv_selected_slot)
+		var is_active_hb := (i == pl.selected_slot and inv_selected_slot == -1)
+		slot["panel"].add_theme_stylebox_override("panel", _slot_style(is_sel or is_active_hb))
+		var iid: String = str(s.get("id", ""))
+		if iid != "":
+			slot["icon"].texture = _get_item_icon(iid)
+			slot["icon"].visible = true
+			var cnt := int(s.get("count", 0))
+			slot["count"].text = str(cnt) if cnt > 1 else ""
+			var is_tool: bool = BlockRegistry.item_defs.has(iid) and BlockRegistry.item_defs[iid].has("tool")
+			slot["dur"].visible = is_tool
+			slot["panel"].tooltip_text = BlockRegistry.get_item_name(iid)
+		else:
+			slot["icon"].visible = false
+			slot["count"].text = ""
+			slot["dur"].visible = false
+			slot["panel"].tooltip_text = ""
 
 func _build_console() -> void:
 	console_root = Control.new()
@@ -591,6 +935,11 @@ func refresh_screens(state: String) -> void:
 	pause_root.visible = (state == "paused")
 	hud_root.visible = (state == "playing")
 	inv_root.visible = (state == "inventory")
+	if state == "inventory":
+		inv_selected_slot = -1
+		_refresh_inventory_grid()
+		if game and game.player:
+			_update_inv_inspector(game.player.selected_slot)
 	console_root.visible = (state == "console")
 	death_root.visible = (state == "dead")
 	if state == "console":
