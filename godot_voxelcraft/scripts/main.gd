@@ -396,7 +396,7 @@ func _input(ev: InputEvent) -> void:
 			set_game_state("playing")
 		return
 
-	var open_chat := ev.is_action_pressed("toggle_console") or (ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_SLASH or ev.keycode == KEY_T))
+	var open_chat: bool = ev.is_action_pressed("toggle_console") or (ev is InputEventKey and ev.pressed and not ev.echo and (ev.keycode == KEY_SLASH or ev.keycode == KEY_T))
 	if open_chat and state == "playing":
 		set_game_state("console")
 		get_viewport().set_input_as_handled()
