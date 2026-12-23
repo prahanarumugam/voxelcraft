@@ -118,7 +118,18 @@ func _get_item_icon(item_id: String) -> ImageTexture:
 	var col := Color("#C9C5BA")
 	var hi := Color("#FFFFFF")
 	if item_id.is_valid_int():
-		col = BlockRegistry.get_block_def(int(item_id))["color"]
+		var bid := int(item_id)
+		if game and game.atlas:
+			var tname: String = game.atlas.get_tile_names(bid)[1]
+			var idx: int = game.atlas.tile_index.get(tname, 3)
+			var col_i := idx % VoxelTextureAtlas.COLS
+			var row_i := idx / VoxelTextureAtlas.COLS
+			var region := Rect2i(col_i * VoxelTextureAtlas.TILE, row_i * VoxelTextureAtlas.TILE, VoxelTextureAtlas.TILE, VoxelTextureAtlas.TILE)
+			var sub_img: Image = game.atlas.texture.get_image().get_region(region)
+			var tex_blk := ImageTexture.create_from_image(sub_img)
+			icon_cache[item_id] = tex_blk
+			return tex_blk
+		col = BlockRegistry.get_block_def(bid)["color"]
 		hi = col.lightened(0.28)
 		img.fill_rect(Rect2i(2, 2, 12, 12), col.darkened(0.18))
 		img.fill_rect(Rect2i(3, 3, 10, 10), col)

@@ -17,6 +17,7 @@ const EYE_HEIGHT := 1.54
 const REACH := 6.5
 
 var world: WorldData
+var atlas: VoxelTextureAtlas
 var camera: Camera3D
 var hand_pivot: Node3D
 var held_model: Node3D
@@ -123,13 +124,42 @@ func update_held_visual() -> void:
 				hand_pivot.add_child(held_model)
 				return
 	if iid.is_valid_int():
+		var bid := int(iid)
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.28, 0.28, 0.28)
-		mi.mesh = bm
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = BlockRegistry.get_block_def(int(iid))["color"]
-		mi.material_override = mat
+		if atlas:
+			var tnames := atlas.get_tile_names(bid)
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var hs := 0.14
+			var faces := [
+				{"n": Vector3(0,1,0), "k": 0, "v": [Vector3(-hs,hs,hs), Vector3(hs,hs,hs), Vector3(hs,hs,-hs), Vector3(-hs,hs,-hs)]},
+				{"n": Vector3(0,-1,0), "k": 2, "v": [Vector3(-hs,-hs,-hs), Vector3(hs,-hs,-hs), Vector3(hs,-hs,hs), Vector3(-hs,-hs,hs)]},
+				{"n": Vector3(1,0,0), "k": 1, "v": [Vector3(hs,-hs,hs), Vector3(hs,-hs,-hs), Vector3(hs,hs,-hs), Vector3(hs,hs,hs)]},
+				{"n": Vector3(-1,0,0), "k": 1, "v": [Vector3(-hs,-hs,-hs), Vector3(-hs,-hs,hs), Vector3(-hs,hs,hs), Vector3(-hs,hs,-hs)]},
+				{"n": Vector3(0,0,1), "k": 1, "v": [Vector3(-hs,-hs,hs), Vector3(hs,-hs,hs), Vector3(hs,hs,hs), Vector3(-hs,hs,hs)]},
+				{"n": Vector3(0,0,-1), "k": 1, "v": [Vector3(hs,-hs,-hs), Vector3(-hs,-hs,-hs), Vector3(-hs,hs,-hs), Vector3(hs,hs,-hs)]},
+			]
+			for f in faces:
+				var r: Rect2 = atlas.get_uv_rect(tnames[int(f["k"])])
+				var uv := [Vector2(r.position.x, r.end.y), Vector2(r.end.x, r.end.y), Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.position.y)]
+				var fv: Array = f["v"]
+				for ti in [0, 2, 1, 0, 3, 2]:
+					st.set_uv(uv[ti])
+					st.set_normal(f["n"])
+					st.add_vertex(fv[ti])
+			mi.mesh = st.commit()
+			var tmat := StandardMaterial3D.new()
+			tmat.albedo_texture = atlas.texture
+			tmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			tmat.roughness = 0.85
+			mi.material_override = tmat
+		else:
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.28, 0.28, 0.28)
+			mi.mesh = bm
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = BlockRegistry.get_block_def(bid)["color"]
+			mi.material_override = mat
 		mi.rotation = Vector3(0.2, 0.65, -0.08)
 		held_model = mi
 		hand_pivot.add_child(held_model)

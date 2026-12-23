@@ -5,6 +5,7 @@ extends Node3D
 ## Blender .glb props, real water physics, and strict F1 console input gating.
 
 var world: WorldData
+var atlas: VoxelTextureAtlas
 var player: VoxelPlayer
 var env: Environment
 var sun: DirectionalLight3D
@@ -39,9 +40,11 @@ func _ready() -> void:
 	add_child(props_root)
 
 	player = VoxelPlayer.new()
+	player.atlas = atlas
 	player.block_modified.connect(_on_block_modified)
 	player.player_died.connect(_on_player_died)
 	add_child(player)
+	player.update_held_visual()
 
 	ui = CanvasLayer.new()
 	ui.set_script(load("res://scripts/ui_manager.gd"))
@@ -51,16 +54,20 @@ func _ready() -> void:
 	start_world("Frontier Valley", 420819, "survival", "standard", false)
 
 func _setup_materials() -> void:
+	atlas = VoxelTextureAtlas.new()
+
 	opaque_mat = StandardMaterial3D.new()
+	opaque_mat.albedo_texture = atlas.texture
+	opaque_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	opaque_mat.vertex_color_use_as_albedo = true
-	opaque_mat.vertex_color_is_srgb = true
 	opaque_mat.roughness = 0.88
 	opaque_mat.metallic = 0.02
 	opaque_mat.emission_enabled = false
 
 	cutout_mat = StandardMaterial3D.new()
+	cutout_mat.albedo_texture = atlas.texture
+	cutout_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	cutout_mat.vertex_color_use_as_albedo = true
-	cutout_mat.vertex_color_is_srgb = true
 	cutout_mat.roughness = 0.82
 	cutout_mat.metallic = 0.0
 	cutout_mat.emission_enabled = false
@@ -89,7 +96,7 @@ func _setup_environment() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.55
 	env.ambient_light_color = Color(0.55, 0.66, 0.80)
-	env.ambient_light_energy = 0.38
+	env.ambient_light_energy = 0.56
 
 	# Clean ACES tonemapping — zero whiteout overexposure
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -159,7 +166,7 @@ func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, ent
 		for dx in range(-1, 2):
 			var cpos := Vector2i(dx, dz)
 			world.generate_chunk(cpos)
-			var payload := ChunkMesher.build_chunk_arrays(world, cpos)
+			var payload := ChunkMesher.build_chunk_arrays(world, cpos, atlas)
 			var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
 			add_child(cn)
 			chunk_nodes[cpos] = cn
@@ -209,7 +216,7 @@ func _worker_build_chunk(cpos: Vector2i) -> void:
 		return
 	chunk_mutex.lock()
 	world.generate_chunk(cpos)
-	var payload := ChunkMesher.build_chunk_arrays(world, cpos)
+	var payload := ChunkMesher.build_chunk_arrays(world, cpos, atlas)
 	chunk_mutex.unlock()
 	queue_mutex.lock()
 	ready_uploads.append(payload)
@@ -282,7 +289,7 @@ func _spawn_mobs() -> void:
 func _rebuild_chunk(cpos: Vector2i) -> void:
 	if not world.chunks.has(cpos):
 		return
-	var payload := ChunkMesher.build_chunk_arrays(world, cpos)
+	var payload := ChunkMesher.build_chunk_arrays(world, cpos, atlas)
 	if chunk_nodes.has(cpos):
 		chunk_nodes[cpos].queue_free()
 	var cn := ChunkMesher.commit_chunk_node(payload, opaque_mat, cutout_mat, water_mat)
@@ -418,7 +425,7 @@ func _process(dt: float) -> void:
 	var elev := sin(ang)
 	sun.rotation = Vector3(-elev * 1.1 - 0.35, cos(ang) * 0.9, 0.0)
 	sun.light_energy = clampf(elev * 1.2 + 0.32, 0.22, 1.32)
-	env.ambient_light_energy = clampf(elev * 0.22 + 0.28, 0.22, 0.42)
+	env.ambient_light_energy = clampf(elev * 0.25 + 0.44, 0.34, 0.62)
 	water_mat.set_shader_parameter("sun_dir", Vector3(cos(ang), maxf(0.15, elev), 0.35).normalized())
 
 	if state == "playing":
