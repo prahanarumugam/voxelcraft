@@ -9,6 +9,7 @@ var atlas: VoxelTextureAtlas
 var player: VoxelPlayer
 var env: Environment
 var sun: DirectionalLight3D
+var sky_mat: ShaderMaterial
 var opaque_mat: StandardMaterial3D
 var cutout_mat: StandardMaterial3D
 var water_mat: ShaderMaterial
@@ -92,54 +93,43 @@ func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
 	env = Environment.new()
 	var sky := Sky.new()
-	var psky := ProceduralSkyMaterial.new()
-	psky.sky_top_color = Color(0.14, 0.36, 0.72)
-	psky.sky_horizon_color = Color(0.62, 0.76, 0.90)
-	psky.ground_horizon_color = Color(0.45, 0.52, 0.58)
-	psky.ground_bottom_color = Color(0.14, 0.18, 0.13)
-	psky.sun_angle_max = 12.0
-	psky.sun_curve = 0.12
-	sky.sky_material = psky
+	sky_mat = ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky.sky_material = sky_mat
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 
-	# Balanced sky ambient light so shadows are cool slate-blue, NEVER pitch black
+	# Balanced cool slate-blue sky ambient so shadows feel natural and crisp, never flat black
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.55
-	env.ambient_light_color = Color(0.55, 0.66, 0.80)
-	env.ambient_light_energy = 0.56
+	env.ambient_light_sky_contribution = 0.52
+	env.ambient_light_color = Color(0.46, 0.60, 0.80)
+	env.ambient_light_energy = 0.44
 
-	# Clean ACES tonemapping — crisp daylight, rich contrast
+	# Grounded ACES tonemapping — ZERO snow whiteout or washed-out totem!
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.94
+	env.tonemap_exposure = 0.80
 
-	# Selective HDR glow — ONLY bright flames, lanterns & sun glints bloom (zero terrain whiteout!)
-	env.glow_enabled = true
-	env.glow_normalized = true
-	env.glow_hdr_threshold = 1.35
-	env.glow_hdr_scale = 1.6
-	env.glow_intensity = 0.24
-	env.glow_bloom = 0.08
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	# Disable aggressive bloom wash so snow and gold items stay ultra crisp
+	env.glow_enabled = false
 
-	# Lightweight soft SSAO & standard distance fog
+	# Richer SSAO for grounded voxel crevices & contact shadows
 	env.ssao_enabled = true
-	env.ssao_radius = 0.75
-	env.ssao_intensity = 0.8
+	env.ssao_radius = 0.95
+	env.ssao_intensity = 1.45
 	env.ssil_enabled = false
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = false
 
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.62, 0.76, 0.90)
-	env.fog_density = 0.0018
+	env.fog_light_color = Color(0.56, 0.72, 0.88)
+	env.fog_density = 0.0022
 	env.fog_aerial_perspective = 0.0
 
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.98
-	env.adjustment_contrast = 1.08
-	env.adjustment_saturation = 1.14
+	env.adjustment_brightness = 0.96
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.04
 
 	we.environment = env
 	add_child(we)
@@ -147,12 +137,12 @@ func _setup_environment() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 96.0
-	sun.shadow_bias = 0.045
-	sun.shadow_normal_bias = 1.4
-	sun.shadow_blur = 2.0
-	sun.light_energy = 1.25
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.directional_shadow_max_distance = 104.0
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.35
+	sun.shadow_blur = 1.8
+	sun.light_energy = 1.05
+	sun.light_color = Color(1.0, 0.93, 0.80)
 	add_child(sun)
 
 func start_world(p_name: String, p_seed: int, p_mode: String, p_gen: String, enter_play: bool = true) -> void:
@@ -441,10 +431,13 @@ func _process(dt: float) -> void:
 	time_of_day = fposmod(time_of_day + dt * 0.0018, 1.0)
 	var ang := time_of_day * TAU
 	var elev := sin(ang)
+	var sdir := Vector3(cos(ang), maxf(0.15, elev), 0.35).normalized()
 	sun.rotation = Vector3(-elev * 1.1 - 0.35, cos(ang) * 0.9, 0.0)
-	sun.light_energy = clampf(elev * 1.2 + 0.32, 0.22, 1.32)
-	env.ambient_light_energy = clampf(elev * 0.25 + 0.44, 0.34, 0.62)
-	water_mat.set_shader_parameter("sun_dir", Vector3(cos(ang), maxf(0.15, elev), 0.35).normalized())
+	sun.light_energy = clampf(elev * 0.95 + 0.28, 0.18, 1.08)
+	env.ambient_light_energy = clampf(elev * 0.18 + 0.34, 0.26, 0.48)
+	if sky_mat:
+		sky_mat.set_shader_parameter("sun_dir", sdir)
+	water_mat.set_shader_parameter("sun_dir", sdir)
 
 	if state == "playing":
 		player.tick_player(dt, true)
